@@ -1,0 +1,12 @@
+/* Estilo recorte de papel: contornos pretos grossos, cores chapadas (ARCHITECTURE.md §1).
+   TODO (Fase 3): grid das 5 zonas, estados .state-WORKING/.state-WAITING_USER/.state-IDLE/.state-OFFLINE,
+   sala apagada (OFFLINE), "!" pulsante, animação de "recorte" (leve rotação/balanço). */
+:root {
+  --outline: #111;
+  --btn-on: #3cb043;
+  --btn-free: #f4c430;
+  --btn-off: #d9342b;
+}
+body { margin: 0; font-family: system-ui, sans-serif; background: #e9e1cf; }
+#office { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; }
+.room { border: 4px solid var(--outline); border-radius: 6px; background: #fff8e7; min-height: 200px; padding: 8px; }

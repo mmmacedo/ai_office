@@ -1,0 +1,104 @@
+# Arquitetura Visual e Funcional - Escritório 2D (Estilo South Park)
+
+## 1. Direção de Arte e Estados dos Agentes
+- **Estilo:** Recorte de papel 2D (*construction paper* / *South Park*), contornos pretos grossos e cores chapadas.
+- **Estados Visuais dos Agentes:**
+  - `WORKING`: Sentado na estação da sua sala, animação de trabalho e balão com modelo/porta ativa.
+  - `WAITING_USER`: Em pé ao lado da mesa com ícone `!` pulsante (Claude Code aguardando aprovação).
+  - `IDLE / UNLOADED`: Personagem na **Copa / Café** (serviço está de pé, mas VRAM está vazia/livre).
+  - `OFFLINE`: Luz da sala apagada e personagem ausente (ou placa "OFFLINE" na mesa). Clicar no interruptor da sala acende a luz e chama o personagem de volta (`start`).
+
+---
+
+## 2. Planta do Escritório e Controles Clicáveis (5 Zonas)
+
+Cada sala possui um **Painel de Controle Contextual** ao clicar nos móveis/interruptores, com botões visuais claros: **Ligar (Verde)**, **Limpar VRAM (Amarelo)** e **Desligar (Vermelho)**.
+
+### A. Sala de Guerra (Claude Code)
+- **Visual:** Mesa central com múltiplos monitores e quadro branco.
+- **Indicadores:** Tarefa atual e alerta visual quando aguarda permissão no terminal.
+
+### B. Estúdio de Arte (ComfyUI)
+- **Visual:** Cavalete digital, tablet e bancada de renderização.
+- **Indicadores:** Porta configurada, barra de progresso do workflow e miniatura do último render na parede.
+- **Controles Clicáveis (Interruptor & Bancada):**
+  - **[Ligar Estúdio]:** Inicia o servidor do ComfyUI na porta configurada (`start`).
+  - **[Limpar Cache GPU]:** Mantém o ComfyUI aberto, mas descarrega checkpoints/LoRAs da VRAM (`free`).
+  - **[Desligar Estúdio]:** Encerra completamente o processo do ComfyUI (`stop`).
+
+### C. Sala dos Servidores (Ollama & llama.cpp / Uncensored)
+- **Visual:** Dois racks de servidores distintos com LEDs de status e etiquetas mostrando a **porta configurada**.
+- **Controles Clicáveis por Rack:**
+  - **Rack Ollama:** `[Ligar]` | `[Descarregar Modelo (VRAM 0)]` | `[Desligar Daemon]`.
+  - **Rack llama.cpp (Uncensored):** `[Ligar Servidor]` | `[Derrubar Servidor]`.
+
+### D. Doca de Containers (Docker)
+- **Visual:** Doca lateral com contêineres em miniatura coloridos.
+- **Indicadores:** Cada container monitorado aparece como um contêiner físico (Verde = `running` + portas; Cinza/Apagado = `exited`).
+- **Controles Clicáveis:** Clicar em qualquer contêiner exibe os botões **`[Start]`**, **`[Stop]`** e **`[Restart]`**, além de um botão rápido para abrir os últimos logs do container em um modal.
+
+### E. Copa / Área de Descanso & Painel Central de Hardware
+- **Visual:** Máquina de café, sofá e **Monitor de Parede Gigante**.
+- **Monitor de Parede:** Barra estilo RPG mostrando **VRAM Total vs. VRAM Usada** (`nvidia-smi`) e **RAM do Sistema** em tempo real. Ao clicar, abre um modal listando todos os PIDs consumindo GPU com opção de matar processos travados.
+
+---
+
+## 3. Contrato do Snapshot (`WS /ws` e `GET /api/status`)
+Fonte da verdade: `app/models.py` (exemplo completo no docstring). Resumo:
+
+```json
+{
+  "type": "snapshot",
+  "timestamp": "2026-12-11T22:30:00Z",
+  "hardware": {
+    "gpu": {"status": "ok", "gpus": [{"index": 0, "name": "RTX 4090", "vram_total_mb": 24564, "vram_used_mb": 9120, "utilization_pct": 37}],
+            "processes": [{"pid": 4321, "name": "ollama.exe", "vram_mb": 6100}]},
+    "ram": {"total_mb": 65384, "used_mb": 21002, "percent": 32.1}
+  },
+  "agents": {
+    "<claude_code|ollama|llamacpp|comfyui>": {
+      "service": "ollama", "status": "online|offline|unavailable|disabled",
+      "agent_state": "WORKING|WAITING_USER|IDLE|OFFLINE", "detail": {}, "error": null
+    }
+  },
+  "docker": {"status": "online", "allow_control": true,
+             "containers": [{"name": "open-webui", "image": "...", "state": "running", "status": "Up 2 hours", "ports": ["3000->8080/tcp"]}]}
+}
+```
+Rotas de controle respondem `{"ok": bool, "result": "...", "detail": "..."}`.
+
+---
+
+## 4. Estrutura de Pastas
+
+```text
+office_ai/
+├── CLAUDE.md                 # Regras técnicas (contexto automático do Claude Code)
+├── ARCHITECTURE.md           # Especificação visual, funcional e contrato JSON
+├── ROADMAP.md                # Metas e tarefas por fase (checklist)
+├── PROMPTS_COMFYUI.md        # Prompts para gerar os assets visuais
+├── README.md
+├── config.json               # Portas, paths, comandos start/stop e containers
+├── requirements.txt          # fastapi, uvicorn, httpx, psutil, websockets, docker, pytest
+├── pytest.ini
+├── run.ps1                   # Atalho de execução no Windows
+├── server.py                 # FastAPI: rotas, /ws e polling loop
+├── app/
+│   ├── config.py             # load_config + expansão de caminhos
+│   ├── models.py             # AgentState + contrato do Snapshot (TypedDicts)
+│   ├── state.py              # status bruto -> AgentState
+│   ├── lifecycle.py          # start/stop/unload/free/kill (Windows-first)
+│   └── collectors/           # gpu, system, ollama, llamacpp, comfyui, docker_svc, claude_code
+├── tests/                    # pytest + fixtures (sem dependência de GPU/Docker)
+├── logs/                     # Logs dos processos iniciados pela UI (ignorado no git)
+└── static/
+    ├── index.html            # Estrutura da tela e HUD
+    ├── style.css             # Recorte de papel e layout das salas
+    ├── app.js                # Cliente WebSocket e menus de controle
+    └── assets/               # background.png, agent_claude/comfy/ollama/llama/docker.png
+```
+
+---
+
+## 5. Roadmap
+Ver [`ROADMAP.md`](ROADMAP.md) para metas e tarefas detalhadas por fase.

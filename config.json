@@ -1,0 +1,57 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000,
+    "poll_interval_seconds": 1.5,
+    "logs_dir": "logs",
+    "http_timeout_seconds": 1.0,
+    "stop_grace_seconds": 5
+  },
+  "services": {
+    "claude_code": {
+      "enabled": true,
+      "projects_dir": "~/.claude/projects",
+      "idle_timeout_seconds": 15
+    },
+    "ollama": {
+      "enabled": true,
+      "url": "http://127.0.0.1:11434",
+      "unload_endpoint": "/api/generate",
+      "start_command": "ollama serve",
+      "working_dir": null,
+      "process_match": ["ollama"],
+      "extra_stop_processes": ["ollama app"]
+    },
+    "llamacpp": {
+      "enabled": true,
+      "url": "http://127.0.0.1:8080",
+      "start_command": "C:/CAMINHO/PARA/llama.cpp/build/bin/Release/llama-server.exe -m C:/CAMINHO/PARA/models/uncensored.gguf --host 127.0.0.1 --port 8080 -ngl 99",
+      "working_dir": "C:/CAMINHO/PARA/llama.cpp",
+      "process_match": ["llama-server"]
+    },
+    "comfyui": {
+      "enabled": true,
+      "url": "http://127.0.0.1:8188",
+      "free_endpoint": "/free",
+      "start_command": "python main.py --listen 127.0.0.1 --port 8188",
+      "working_dir": "C:/CAMINHO/PARA/ComfyUI",
+      "process_match": ["main.py"]
+    },
+    "docker": {
+      "enabled": true,
+      "monitor_all": true,
+      "watched_containers": [
+        "ollama",
+        "comfyui",
+        "open-webui",
+        "vllm"
+      ],
+      "allow_control_from_ui": true
+    },
+    "gpu": {
+      "enabled": true,
+      "nvidia_smi_path": "nvidia-smi",
+      "allow_kill_from_ui": true
+    }
+  }
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escritório Virtual 2D</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- TODO (Fase 3): HUD superior (conexão WS, horário do último snapshot) -->
+  <header id="hud"><span id="ws-status">desconectado</span></header>
+
+  <!-- Planta do escritório: 5 zonas (ver ARCHITECTURE.md §2) -->
+  <main id="office">
+    <section class="room" id="room-war" data-service="claude_code"><h2>Sala de Guerra</h2></section>
+    <section class="room" id="room-studio" data-service="comfyui"><h2>Estúdio de Arte</h2></section>
+    <section class="room" id="room-servers"><h2>Sala dos Servidores</h2>
+      <div class="rack" data-service="ollama">Ollama</div>
+      <div class="rack" data-service="llamacpp">llama.cpp</div>
+    </section>
+    <section class="room" id="room-dock"><h2>Doca de Containers</h2><div id="containers"></div></section>
+    <section class="room" id="room-break"><h2>Copa</h2><div id="wall-monitor"></div></section>
+  </main>
+
+  <!-- TODO (Fase 3): painel contextual (Ligar / Limpar VRAM / Desligar) e modais (logs Docker, PIDs GPU) -->
+  <div id="control-panel" hidden></div>
+  <dialog id="modal"></dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
