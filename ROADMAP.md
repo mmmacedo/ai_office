@@ -17,7 +17,7 @@
 - [x] Clonar o repositório no desktop Windows.
 - [x] Instalar Python 3.11+ (`py --version`).
 - [x] `py -m venv .venv` e `.\.venv\Scripts\pip install -r requirements.txt`.
-- [ ] Ajustar `config.json`: substituir todos os `C:/CAMINHO/PARA/...` (llama.cpp, modelo `.gguf`, ComfyUI). *(ComfyUI feito; falta llama.cpp e o modelo)*
+- [x] Ajustar `config.json`: caminhos reais do ComfyUI, do llama.cpp e do modelo `.gguf` (o llama-server é o mesmo do projeto `eva`, porta 8130).
 - [ ] ComfyUI portable? Trocar `start_command` para `python_embeded\python.exe -s ComfyUI\main.py --listen 127.0.0.1 --port 8188` e ajustar `working_dir`.
 - [ ] Conferir ferramentas: `nvidia-smi`, `ollama --version`, `docker version`, `llama-server.exe --version`.
 - [x] Conferir `%USERPROFILE%\.claude\projects` existe (Claude Code instalado no Windows) e copiar 2–3 `.jsonl` reais (sem dados sensíveis) para `tests/fixtures/claude_sessions/`. *(formato validado com sessões reais; fixtures são sintéticas para não expor dados)*
