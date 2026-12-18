@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import lifecycle
-from app.collectors import collect_all, docker_svc, gpu
+from app.collectors import collect_all, comfyui_ws, docker_svc, gpu
 from app.config import PROJECT_ROOT, load_config
 
 log = logging.getLogger("office")
@@ -85,9 +85,11 @@ async def lifespan(app: FastAPI):
     app.state.config = config
     Path(config["server"]["logs_dir"]).mkdir(parents=True, exist_ok=True)
     task = asyncio.create_task(polling_loop(config))
+    comfyui_ws.WATCHER.start(config["services"].get("comfyui") or {})
     try:
         yield
     finally:
+        await comfyui_ws.WATCHER.stop()
         task.cancel()
         try:
             await task

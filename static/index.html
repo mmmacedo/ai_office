@@ -31,7 +31,11 @@
     <section class="room" id="room-studio" data-service="comfyui" data-room="comfyui" tabindex="0"
              aria-label="Estúdio de Arte: ComfyUI">
       <h2 class="room-title">Estúdio de Arte</h2>
-      <div class="easel"><div class="canvas"><div class="progress"><span id="comfy-progress"></span></div></div></div>
+      <div class="easel">
+        <button type="button" class="canvas" id="comfy-canvas" disabled aria-label="Ver o último render do ComfyUI"><span id="comfy-thumb" class="thumb"></span></button>
+        <div class="progress" id="comfy-progress-bar" role="progressbar" aria-label="Progresso do workflow"><span id="comfy-progress"></span></div>
+        <span id="comfy-steps" class="steps"></span>
+      </div>
       <div class="desk desk-studio"><span class="tablet"></span></div>
       <span class="slot" data-slot="desk-comfyui"></span>
       <span class="slot" data-slot="stand-comfyui"></span>

@@ -21,6 +21,8 @@ Cada sala possui um **Painel de Controle Contextual** ao clicar nos móveis/inte
 ### B. Estúdio de Arte (ComfyUI)
 - **Visual:** Cavalete digital, tablet e bancada de renderização.
 - **Indicadores:** Porta configurada, barra de progresso do workflow e miniatura do último render na parede.
+  - Miniatura: `GET {url}/api/jobs?status=completed&limit=1` (`preview_output`), com fallback `GET {url}/history?max_items=1`. Clique na tela do cavalete abre o render grande.
+  - Progresso por passo: WebSocket `{url}/ws` do ComfyUI (`app/collectors/comfyui_ws.py`). O ComfyUI só envia `progress` ao cliente que enviou o prompt; quando o prompt veio de outro cliente (a UI do ComfyUI, por exemplo), o painel mostra uma barra listrada indeterminada enquanto a fila roda.
 - **Controles Clicáveis (Interruptor & Bancada):**
   - **[Ligar Estúdio]:** Inicia o servidor do ComfyUI na porta configurada (`start`).
   - **[Limpar Cache GPU]:** Mantém o ComfyUI aberto, mas descarrega checkpoints/LoRAs da VRAM (`free`).

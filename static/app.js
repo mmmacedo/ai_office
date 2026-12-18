@@ -172,10 +172,49 @@ function renderRooms(agents) {
     cc.agent_state === "WAITING_USER"
       ? `Aguardando sua permissão: ${ccd.current_task || "ferramenta"}`
       : ccd.current_task || (cc.status === "online" ? "sem tarefa no momento" : "nenhuma sessão recente");
-  const comfy = (agents.comfyui || {}).detail || {};
-  const busyQueue = (comfy.queue_running || 0) > 0;
-  $("#comfy-progress").style.width =
-    comfy.progress != null ? `${Math.round(comfy.progress * 100)}%` : busyQueue ? "60%" : "0%";
+  renderStudio(agents.comfyui || {});
+}
+
+let lastThumbUrl = null;
+
+function mediaNode(out, cls) {
+  if (out.kind === "video") {
+    return el("video", { src: out.url, class: cls, muted: true, autoplay: true, loop: true, playsinline: true });
+  }
+  return el("img", { src: out.url, class: cls, alt: `Último render: ${out.filename}` });
+}
+
+function renderStudio(a) {
+  const d = a.detail || {};
+  const online = a.status === "online";
+  // progresso: real (por passo) quando o ComfyUI o envia; senão listras enquanto a fila roda
+  const bar = $("#comfy-progress-bar");
+  const running = online && (d.queue_running || 0) > 0;
+  const hasStep = running && d.progress != null;
+  bar.classList.toggle("indeterminate", running && !hasStep);
+  $("#comfy-progress").style.width = hasStep ? `${Math.round(d.progress * 100)}%` : running ? "" : "0%";
+  if (hasStep) bar.setAttribute("aria-valuenow", String(Math.round(d.progress * 100)));
+  else bar.removeAttribute("aria-valuenow");
+  $("#comfy-steps").textContent = hasStep ? `passo ${d.progress_steps}` : running ? "renderizando…" : "";
+
+  // miniatura do último render na tela do cavalete (só recarrega quando muda)
+  const out = online && d.last_output && d.last_output.kind ? d.last_output : null;
+  const url = out ? out.url : null;
+  if (url !== lastThumbUrl) {
+    lastThumbUrl = url;
+    $("#comfy-thumb").replaceChildren(...(out ? [mediaNode(out)] : []));
+  }
+  const canvas = $("#comfy-canvas");
+  canvas.disabled = !out;
+  canvas.classList.toggle("has-thumb", !!out);
+  canvas.title = out ? `Último render: ${out.filename}` : "";
+}
+
+function openLastRender() {
+  const out = (((snapshot || {}).agents || {}).comfyui || {}).detail?.last_output;
+  if (!out || !out.kind) return;
+  openModal("Último render do ComfyUI", mediaNode(out, "render-full"),
+    el("p", { class: "render-name" }, out.subfolder ? `${out.subfolder}/${out.filename}` : out.filename));
 }
 
 function setBar(id, used, total) {
@@ -313,22 +352,28 @@ function infoRows(rows) {
 
 let lastPanelSig = "";
 
-function panelSignature() {
-  const data = panel.kind === "agent"
-    ? (snapshot.agents || {})[panel.key]
-    : [((snapshot.docker || {}).containers || []).find((c) => c.name === panel.key),
-      (snapshot.docker || {}).allow_control];
+// Assinatura só do que muda os botões (não inclui progresso, tarefa, tempo...):
+// informações atualizam a cada snapshot, botões só quando ela muda.
+function actionsSignature() {
+  let data;
+  if (panel.kind === "agent") {
+    const a = (snapshot.agents || {})[panel.key] || {};
+    data = [a.status, a.agent_state, ((a.detail || {}).models || []).length > 0];
+  } else {
+    const dock = snapshot.docker || {};
+    const c = (dock.containers || []).find((x) => x.name === panel.key);
+    data = [c ? c.state : null, dock.allow_control];
+  }
   return JSON.stringify([panel, data, [...busy]]);
 }
 
 function refreshPanel() {
   if (!panel || !snapshot) return;
-  // só reconstrói quando algo mudou: botões estáveis sob o cursor e foco preservado
-  const sig = panelSignature();
-  if (sig === lastPanelSig) return;
+  const sig = actionsSignature();
+  const rebuild = sig !== lastPanelSig;  // botões estáveis sob o cursor e foco preservado
   lastPanelSig = sig;
-  const actions = $("#panel-actions");
-  actions.replaceChildren();
+  const actions = rebuild ? $("#panel-actions") : null;
+  if (actions) actions.replaceChildren();
   if (panel.kind === "agent") renderAgentPanel(panel.key, actions);
   else renderContainerPanel(panel.key, actions);
 }
@@ -351,10 +396,13 @@ function renderAgentPanel(name, actions) {
     rows.push(["Saúde", d.health], ["Slots ocupados", d.slots_busy], ["Modelo", d.model]);
   } else if (name === "comfyui") {
     rows.push(["Fila", online ? `${d.queue_running || 0} rodando, ${d.queue_pending || 0} na espera` : null],
+      ["Progresso", d.progress_steps ? `passo ${d.progress_steps}` : null],
+      ["Último render", d.last_output ? d.last_output.filename : null],
       ["VRAM", d.vram_total_mb ? `${fmtMB(d.vram_used_mb)} de ${fmtMB(d.vram_total_mb)}` : null]);
   }
   if (a.error && !online) rows.push(["Último erro", a.error]);
   infoRows(rows);
+  if (!actions) return;
 
   if (a.status === "disabled") {
     actions.append(el("p", { class: "panel-note" }, "Serviço desabilitado no config.json."));
@@ -386,6 +434,7 @@ function renderContainerPanel(cname, actions) {
     return;
   }
   infoRows([["Imagem", c.image], ["Estado", c.state], ["Status", c.status], ["Portas", c.ports.join(", ")]]);
+  if (!actions) return;
   const base = `/api/control/docker/${encodeURIComponent(cname)}`;
   const allow = !!dock.allow_control;
   const running = c.state === "running";
@@ -496,6 +545,11 @@ function bindEvents() {
   }
   $("#control-panel .panel-close").addEventListener("click", closePanel);
   $("#wall-monitor").addEventListener("click", openGpuProcesses);
+  $("#comfy-canvas").addEventListener("click", (ev) => {
+    ev.stopPropagation(); // não abrir o painel da sala
+    openLastRender();
+  });
+  $("#comfy-canvas").addEventListener("keydown", (ev) => ev.stopPropagation());
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !$("#modal").open) closePanel();
   });

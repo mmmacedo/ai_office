@@ -153,20 +153,40 @@ button { font: inherit; color: inherit; }
 }
 
 .easel {
-  position: absolute; left: 18px; top: 42px; width: 100px; height: 120px;
+  position: absolute; left: 16px; top: 40px; width: 136px; height: 146px;
 }
 .easel::before, .easel::after {
-  content: ""; position: absolute; bottom: 0; width: 8px; height: 120px; background: var(--ink);
+  content: ""; position: absolute; bottom: 0; width: 8px; height: 146px; background: var(--ink);
 }
-.easel::before { left: 18px; transform: rotate(-8deg); } .easel::after { right: 18px; transform: rotate(8deg); }
+.easel::before { left: 22px; transform: rotate(-8deg); } .easel::after { right: 22px; transform: rotate(8deg); }
+/* tela do cavalete: mostra o último render (ou a pintura de papel quando não há) */
 .canvas {
-  position: absolute; left: 4px; right: 4px; top: 6px; height: 72px; z-index: 1;
-  background: #fff; border: var(--line);
+  position: absolute; left: 0; right: 0; top: 0; height: 92px; z-index: 1; padding: 0;
+  background: #fff; border: var(--line); overflow: hidden; cursor: default;
   background-image: radial-gradient(circle at 30% 40%, var(--tomato) 0 10px, transparent 11px),
     radial-gradient(circle at 68% 62%, var(--sky) 0 13px, transparent 14px);
 }
-.progress { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 8px; border: 2px solid var(--ink); background: #fff; }
+.canvas:not([disabled]) { cursor: zoom-in; }
+.canvas.has-thumb { background-image: none; background-color: #1d2433; }
+.thumb, .thumb img, .thumb video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.progress {
+  position: absolute; left: 4px; right: 4px; top: 100px; height: 12px; z-index: 1;
+  border: 2px solid var(--ink); background: #fff; overflow: hidden;
+}
 .progress span { display: block; height: 100%; width: 0; background: var(--grass); transition: width .5s; }
+/* sem progresso por passo: listras correndo enquanto a fila roda */
+.progress.indeterminate span {
+  width: 100%;
+  background: repeating-linear-gradient(45deg, var(--grass) 0 8px, #9ff0a5 8px 16px);
+  background-size: 22px 22px; animation: stripes .8s linear infinite;
+}
+.steps {
+  position: absolute; left: 0; right: 0; top: 116px; z-index: 1; text-align: center;
+  font: 700 12px/1 var(--body); color: #fff; text-shadow: 1px 1px 0 var(--ink);
+}
+@keyframes stripes { to { background-position: 22px 0; } }
+.render-full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border: var(--line); }
+.render-name { margin: 8px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 .tablet { position: absolute; left: 60px; top: -14px; width: 56px; height: 14px; background: #333; border: var(--line); border-radius: 3px; }
 
 /* racks */

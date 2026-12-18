@@ -36,7 +36,12 @@ Exemplo de snapshot:
         "comfyui": {"service": "comfyui", "status": "online", "agent_state": "IDLE",
                     "detail": {"url": "http://127.0.0.1:8188", "port": 8188,
                                "queue_running": 0, "queue_pending": 0,
-                               "vram_used_mb": 512, "progress": null},
+                               "vram_used_mb": 512, "vram_total_mb": 24564,
+                               "progress": null, "progress_steps": null,
+                               "last_output": {"filename": "ComfyUI_00042_.png",
+                                               "subfolder": "", "type": "output",
+                                               "kind": "image", "prompt_id": "a1b2",
+                                               "url": "http://127.0.0.1:8188/view?filename=ComfyUI_00042_.png&subfolder=&type=output"}},
                     "error": null}
       },
       "docker": {
