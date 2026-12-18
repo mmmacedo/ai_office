@@ -127,6 +127,27 @@ async def test_hook_replaces_the_guess(projects, monkeypatch):
     assert await state() == "WAITING_USER"
 
 
+def same_time(path, write):
+    """Regrava o arquivo mantendo o horário (relógio de baixa resolução)."""
+    stat = path.stat()
+    write()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
+def test_caches_notice_writes_in_the_same_clock_tick(tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text("{}", encoding="utf-8")
+    assert claude_hook.is_installed(settings) is False
+    same_time(settings, lambda: claude_hook.install(settings))
+    assert claude_hook.is_installed(settings) is True
+
+    session = tmp_path / "s.jsonl"
+    session.write_text('{"n":1}\n', encoding="utf-8")
+    assert len(cc._events(session)) == 1
+    same_time(session, lambda: session.write_text('{"n":1}\n{"n":2}\n', encoding="utf-8"))
+    assert len(cc._events(session)) == 2
+
+
 # ---------- histórico ----------
 
 def snap(vram=1000, comfy="offline", procs=(), **detail):

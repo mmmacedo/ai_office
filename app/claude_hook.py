@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.autostart import pythonw
+from app.collectors._util import file_stamp
 from app.config import PROJECT_ROOT, load_config
 
 HOOK_SCRIPT = PROJECT_ROOT / "tools" / "claude_hook.py"
@@ -102,14 +103,14 @@ def _has_ours(data: dict[str, Any]) -> bool:
     return any(_is_ours(hook) for group in _groups(data) for hook in _hooks_of(group))
 
 
-_cache: dict[Path, tuple[int, bool]] = {}
+_cache: dict[Path, tuple[tuple[int, int], bool]] = {}
 
 
 def is_installed(path: Path | None = None) -> bool:
     """Barato o bastante para cada coleta: só relê o arquivo quando ele muda."""
     try:
         path = path or settings_path()
-        stamp = path.stat().st_mtime_ns
+        stamp = file_stamp(path)
         if path not in _cache or _cache[path][0] != stamp:
             _cache[path] = (stamp, _has_ours(_read(path)))
         return _cache[path][1]
@@ -126,6 +127,7 @@ def _write(path: Path, data: dict[str, Any]) -> None:
             json.dump(data, fh, ensure_ascii=False, indent=2)
             fh.write("\n")
         os.replace(tmp, path)
+        _cache.pop(path, None)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

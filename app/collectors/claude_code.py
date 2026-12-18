@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from app import claude_hook
-from app.collectors._util import err_text
+from app.collectors._util import err_text, file_stamp
 from app.state import map_to_agent_state
 
 # Arquivo parado há mais que isso com tool_use pendente -> aguardando permissão
@@ -168,20 +168,21 @@ def _project_name(path: Path, events: list[dict[str, Any]]) -> str:
     return path.parent.name
 
 
-_events_cache: dict[Path, tuple[float, list[dict[str, Any]]]] = {}
+_events_cache: dict[Path, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
 
 
-def _events(path: Path, mtime: float) -> list[dict[str, Any]]:
+def _events(path: Path) -> list[dict[str, Any]]:
     """Eventos da sessão, relidos só quando o arquivo muda."""
+    stamp = file_stamp(path)
     cached = _events_cache.get(path)
-    if cached is None or cached[0] != mtime:
-        cached = _events_cache[path] = (mtime, read_tail_events(path))
+    if cached is None or cached[0] != stamp:
+        cached = _events_cache[path] = (stamp, read_tail_events(path))
     return cached[1]
 
 
 def _session_info(path: Path, mtime: float, now: float, cfg: dict[str, Any],
                   hooked: bool) -> dict[str, Any]:
-    events = _events(path, mtime)
+    events = _events(path)
     since = max(0.0, now - mtime)
     activity = infer_activity(events, since, float(cfg.get("idle_timeout_seconds") or 15),
                               float(cfg.get("waiting_after_seconds") or WAITING_AFTER_SECONDS))
