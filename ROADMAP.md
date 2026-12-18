@@ -69,10 +69,10 @@
 
 ## Fase 4 — Assets finais
 **Meta:** visual final em recorte de papel.
-- [ ] Gerar `background.png` (16:9) e os sprites `agent_*.png` com `PROMPTS_COMFYUI.md`.
-- [ ] Remover o fundo (RMBG / Inspyrenet), exportar PNG com transparência, salvar em `static/assets/`.
-- [ ] Variações opcionais por estado (sentado / em pé / tomando café).
-- [ ] Trocar placeholders por sprites; ajustar posições das zonas sobre o background.
+- [x] Gerar os cenários `room_*.jpg` (um por sala, para o layout continuar responsivo; substituem o `background.png` único), os móveis e os sprites `agent_*.png` com `PROMPTS_COMFYUI.md`.
+- [x] Remover o fundo (BiRefNet), exportar PNG com transparência, salvar em `static/assets/`.
+- [x] Variações por estado feitas em CSS com um único sprite (atrás da mesa / em pé / com caneca).
+- [x] Trocar placeholders por sprites; ajustar posições.
 
 ## Fase 5 — Conveniência no Windows (opcional)
 - [x] `run.ps1` completo (cria a venv, sobe o server e abre o navegador).

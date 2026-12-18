@@ -2,7 +2,7 @@
 
 Painel local (FastAPI + HTML/JS) em forma de escritório 2D em recorte de papel para monitorar e controlar Claude Code, Ollama, llama.cpp, ComfyUI e containers Docker, com a VRAM da GPU em tempo real.
 
-> **Status:** Fases 1–3 e 5 (run.ps1/run.bat) implementadas; Fase 4 (sprites finais) pendente. Ver [`ROADMAP.md`](ROADMAP.md).
+> **Status:** Fases 1–5 implementadas; faltam só itens opcionais. Ver [`ROADMAP.md`](ROADMAP.md).
 
 ## Rodar (Windows)
 ```powershell

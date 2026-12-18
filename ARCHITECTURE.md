@@ -99,7 +99,7 @@ office_ai/
     ├── index.html            # Estrutura da tela e HUD
     ├── style.css             # Recorte de papel e layout das salas
     ├── app.js                # Cliente WebSocket e menus de controle
-    └── assets/               # background.png, agent_claude/comfy/ollama/llama/docker.png
+    └── assets/               # room_*.jpg, agent_*.png, desk/rack/couch/coffee/mug.png
 ```
 
 ---

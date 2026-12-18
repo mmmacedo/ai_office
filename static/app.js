@@ -290,6 +290,8 @@ function renderDock(dock) {
   const running = all.filter((c) => c.state === "running").length;
   $("#dock-count").textContent = dock.status === "online" ? `${running} rodando de ${all.length}` : "";
 
+  $("#dock-worker").classList.toggle("away", dock.status !== "online");
+
   const sig = JSON.stringify([dock.status, showStopped, list]);
   if (sig === lastContainersSig) return;
   lastContainersSig = sig;
@@ -352,6 +354,8 @@ function placeAgents() {
       clearTimeout(agent._walkTimer);
       agent._walkTimer = setTimeout(() => agent.classList.remove("walking"), 1100);
     }
+    // atrás da mesa só aparece da cintura para cima (racks não têm mesa)
+    agent.classList.toggle("at-desk", slot === "desk-claude_code" || slot === "desk-comfyui");
     agent.style.left = `${p.x}px`;
     agent.style.top = `${p.y}px`;
     agentPos[name] = { ...p, slot };

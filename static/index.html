@@ -37,7 +37,7 @@
         <span id="comfy-steps" class="steps"></span>
       </div>
       <button type="button" class="switch" data-switch="comfyui" aria-label="Interruptor"><span class="lever"></span></button>
-      <div class="desk desk-studio"><span class="tablet"></span></div>
+      <div class="desk desk-studio"></div>
       <span class="slot" data-slot="desk-comfyui"></span>
       <span class="slot" data-slot="stand-comfyui"></span>
       <p class="room-meta" id="meta-comfyui"></p>
@@ -71,6 +71,7 @@
         <span id="dock-count" class="dock-count"></span>
       </div>
       <div id="containers" class="containers"></div>
+      <img id="dock-worker" class="dock-worker" src="/static/assets/agent_docker.png" alt="">
     </section>
 
     <section class="room" id="room-break" aria-label="Copa">
@@ -80,7 +81,7 @@
         <span class="bar-row"><span class="bar-name">RAM</span><span class="bar"><span id="bar-ram" class="fill fill-ram"></span></span><span id="txt-ram" class="bar-txt">—</span></span>
         <span id="gpu-name" class="gpu-name"></span>
       </button>
-      <div class="coffee"><span class="mug"></span></div>
+      <div class="coffee"></div>
       <div class="couch">
         <span class="slot" data-slot="copa-0"></span>
         <span class="slot" data-slot="copa-1"></span>
@@ -91,10 +92,10 @@
 
     <!-- personagens (posicionados por app.js sobre os slots) -->
     <div id="agents" aria-hidden="true">
-      <div class="agent" data-agent="claude_code"><span class="bubble"></span><span class="head"><i></i><i></i></span><span class="body"></span><span class="acc"></span></div>
-      <div class="agent" data-agent="comfyui"><span class="bubble"></span><span class="head"><i></i><i></i></span><span class="body"></span><span class="acc"></span></div>
-      <div class="agent" data-agent="ollama"><span class="bubble"></span><span class="head"><i></i><i></i></span><span class="body"></span><span class="acc"></span></div>
-      <div class="agent" data-agent="llamacpp"><span class="bubble"></span><span class="head"><i></i><i></i></span><span class="body"></span><span class="acc"></span></div>
+      <div class="agent" data-agent="claude_code"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_claude.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="comfyui"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_comfy.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="ollama"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_ollama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="llamacpp"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_llama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
     </div>
   </main>
 
