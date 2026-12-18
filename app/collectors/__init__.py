@@ -18,6 +18,8 @@ import httpx
 from app.collectors import claude_code, comfyui, docker_svc, gpu, llamacpp, ollama, system
 from app.collectors._util import err_text
 from app.models import AgentSnapshot, AgentState, Snapshot
+from app.notices import NOTICES
+from app.starts import STARTS
 from app.state import map_to_agent_state
 
 AGENT_SERVICES = ("claude_code", "ollama", "llamacpp", "comfyui")
@@ -25,18 +27,18 @@ AGENT_SERVICES = ("claude_code", "ollama", "llamacpp", "comfyui")
 
 def _disabled(service: str) -> AgentSnapshot:
     return {"service": service, "status": "disabled", "agent_state": AgentState.OFFLINE.value,
-            "detail": {}, "error": None}
+            "detail": {}, "error": None, "start": None}
 
 
 def _agent(service: str, raw: Any) -> AgentSnapshot:
     if isinstance(raw, BaseException):
         return {"service": service, "status": "offline", "agent_state": AgentState.OFFLINE.value,
-                "detail": {}, "error": err_text(raw)}
+                "detail": {}, "error": err_text(raw), "start": None}
     status = raw.get("status", "offline")
     detail = raw.get("detail") or {}
     return {"service": service, "status": status,
             "agent_state": map_to_agent_state(service, status, detail).value,
-            "detail": detail, "error": raw.get("error")}
+            "detail": detail, "error": raw.get("error"), "start": None}
 
 
 async def collect_all(config: dict[str, Any], client: httpx.AsyncClient | None = None) -> Snapshot:
@@ -87,6 +89,7 @@ async def collect_all(config: dict[str, Any], client: httpx.AsyncClient | None =
     agents: dict[str, AgentSnapshot] = {}
     for name in AGENT_SERVICES:
         agents[name] = _agent(name, results[name]) if enabled(name) else _disabled(name)
+    await STARTS.annotate(agents, services)
 
     return {
         "type": "snapshot",
@@ -95,4 +98,5 @@ async def collect_all(config: dict[str, Any], client: httpx.AsyncClient | None =
         "agents": agents,
         "docker": docker_snap,
         "modes": modes_status(config, agents),
+        "notifications": {"muted": NOTICES.muted},
     }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import ntpath
+import os
 import shutil
 from typing import Any
 
@@ -56,6 +57,17 @@ def parse_gpu_csv(text: str) -> list[GpuInfo]:
     return gpus
 
 
+def is_system_process(path: str) -> bool:
+    """Parte do Windows (explorer, dwm, menu Iniciar...): encerrar derruba a área de trabalho.
+
+    O nvidia-smi mostra "[Insufficient Permissions]" no lugar do caminho de processos protegidos.
+    """
+    if path.startswith("["):
+        return True
+    root = ntpath.normcase(os.environ.get("SystemRoot") or r"C:\Windows").rstrip("\\")
+    return ntpath.normcase(path).startswith(root + "\\")
+
+
 def parse_processes_csv(text: str) -> list[GpuProcess]:
     """Converte a saída CSV de PROC_QUERY em lista de GpuProcess.
 
@@ -73,8 +85,9 @@ def parse_processes_csv(text: str) -> list[GpuProcess]:
         name_part, _, mem = rest.rpartition(",")
         if not name_part:  # só dois campos
             name_part, mem = rest, ""
-        name = ntpath.basename(name_part.strip()) or name_part.strip()
-        procs.append({"pid": pid, "name": name, "vram_mb": _to_int(mem)})
+        path = name_part.strip()
+        procs.append({"pid": pid, "name": ntpath.basename(path) or path, "vram_mb": _to_int(mem),
+                      "system": is_system_process(path)})
     return procs
 
 

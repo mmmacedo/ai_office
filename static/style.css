@@ -223,6 +223,7 @@ button { font: inherit; color: inherit; }
 }
 .lights-off .lever { top: 18px; background: var(--slate); }
 .switch.starting .lever { top: 5px; background: var(--mustard); animation: blink 1s steps(2) infinite; }
+.switch.failed { background: #f6b3aa; }
 .switch[disabled] { cursor: not-allowed; }
 .switch[disabled]:not(.starting) { opacity: .5; }
 
@@ -337,7 +338,8 @@ button { font: inherit; color: inherit; }
 .wb-task.many span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* modos de GPU */
-.modes { display: flex; gap: 8px; margin-left: auto; }
+.hud-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.modes { display: flex; gap: 8px; }
 .mode {
   cursor: pointer; font-weight: 700; padding: 5px 14px; background: var(--paper);
   border: var(--line); border-radius: 6px; box-shadow: 3px 3px 0 rgba(0, 0, 0, .35);
@@ -444,3 +446,8 @@ table.pids { width: 100%; border-collapse: collapse; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
 }
+.logs-short { max-height: 130px; margin: 0; width: 100%; }
+.logs-when { margin-left: 10px; font-size: 13px; }
+.pids .ours { background: #e4f3dc; }
+.service-tag { margin-left: 8px; padding: 1px 7px; font-size: 12px; background: var(--paper); border: 2px solid var(--ink); }
+#modal-body details summary { cursor: pointer; margin-top: 10px; font-weight: 600; }

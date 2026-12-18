@@ -25,11 +25,12 @@ SERVER_DEFAULTS: dict[str, Any] = {
     "http_timeout_seconds": 1.0,
     "stop_grace_seconds": 5,
     "allowed_hosts": [],
+    "state_file": "estado.json",
 }
 
 SERVICE_DEFAULTS: dict[str, dict[str, Any]] = {
     "claude_code": {"enabled": True, "projects_dir": "~/.claude/projects", "idle_timeout_seconds": 15,
-                    "max_sessions": 4},
+                    "max_sessions": 4, "notify_done_min_seconds": 120},
     "ollama": {"enabled": True, "url": "http://127.0.0.1:11434", "unload_endpoint": "/api/generate",
                "start_command": None, "working_dir": None, "process_match": [],
                "extra_stop_processes": [], "vram_needed_mb": None},
@@ -38,7 +39,8 @@ SERVICE_DEFAULTS: dict[str, dict[str, Any]] = {
                  "vram_needed_mb": None},
     "comfyui": {"enabled": True, "url": "http://127.0.0.1:8188", "free_endpoint": "/free",
                 "start_command": None, "working_dir": None, "process_match": [],
-                "extra_stop_processes": [], "vram_needed_mb": None, "auto_free_minutes": 0},
+                "extra_stop_processes": [], "vram_needed_mb": None, "auto_free_minutes": 0,
+                "notify_done_min_seconds": 30},
     "docker": {"enabled": True, "monitor_all": True, "watched_containers": [],
                "allow_control_from_ui": False},
     "gpu": {"enabled": True, "nvidia_smi_path": "nvidia-smi", "allow_kill_from_ui": False},
@@ -89,6 +91,7 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
 
     server = {**SERVER_DEFAULTS, **(raw.get("server") or {})}
     server["logs_dir"] = expand_path(server.get("logs_dir") or "logs")
+    server["state_file"] = expand_path(server.get("state_file"))
     if server["host"] != "127.0.0.1":
         log.warning("server.host=%r: recomendado 127.0.0.1 (segurança local)", server["host"])
 

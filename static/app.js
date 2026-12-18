@@ -36,7 +36,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 let snapshot = null;
 let panel = null; // {kind: "agent"|"container", key}
-const STARTING_TIMEOUT_MS = 180000; // serviço iniciado que ainda não respondeu
+const STARTING_TIMEOUT_MS = 5000; // até o próximo snapshot trazer `start` do servidor
 const starting = {}; // serviço -> instante em que o painel o iniciou
 const busy = new Set(); // ações em andamento (desabilitam botões)
 const agentPos = {};
@@ -82,6 +82,7 @@ function refreshActions() {
   refreshPanel();
   if (!snapshot) return;
   renderModes(snapshot.modes || []);
+  renderRooms(snapshot.agents || {});
   renderDock(snapshot.docker || {});
 }
 
@@ -176,6 +177,7 @@ function render(snap) {
   const t = new Date(snap.timestamp);
   $("#last-update").textContent = isNaN(t) ? "" : `atualizado às ${t.toLocaleTimeString("pt-BR")}`;
   renderModes(snap.modes || []);
+  renderMute(snap.notifications || {});
   renderRooms(snap.agents || {});
   renderHardware(snap.hardware || {});
   renderDock(snap.docker || { status: "offline", containers: [] });
@@ -207,8 +209,40 @@ async function setMode(m) {
   renderRooms(snapshot.agents || {});
 }
 
+function renderMute(notifications) {
+  const button = $("#mute");
+  button.setAttribute("aria-pressed", String(!!notifications.muted));
+  button.title = notifications.muted
+    ? "Notificações do Windows desativadas. Clique para ativar"
+    : "Desativar as notificações do Windows (o escritório continua mostrando tudo)";
+}
+
+async function toggleMute() {
+  const button = $("#mute");
+  button.disabled = true;
+  await control(`/api/notifications/${button.getAttribute("aria-pressed") === "true" ? "unmute" : "mute"}`, "Avisos");
+  button.disabled = false;
+}
+
+const startInfo = (name) => (((snapshot || {}).agents || {})[name] || {}).start || null;
+const startFailed = (name) => !isStarting(name) && (startInfo(name) || {}).state === "failed";
+
 function isStarting(name) {
+  if (busy.has(`/api/control/${name}/start`) || (startInfo(name) || {}).state === "starting") return true;
   return starting[name] != null && Date.now() - starting[name] < STARTING_TIMEOUT_MS;
+}
+
+const failureSeen = {};
+
+// Avisa uma vez por falha; quem abre a página depois vê só a placa na sala.
+function announceFailures() {
+  for (const name of AGENTS) {
+    const failed = startFailed(name);
+    if (failed && failureSeen[name] === false) {
+      toast(`${NAMES[name]} falhou ao ligar: ${startInfo(name).detail}`, false);
+    }
+    failureSeen[name] = failed;
+  }
 }
 
 function renderSwitch(name, a) {
@@ -216,10 +250,13 @@ function renderSwitch(name, a) {
   if (online) delete starting[name];
   const sw = $(`[data-switch="${name}"]`);
   if (!sw) return;
-  const waiting = !online && (isStarting(name) || busy.has(`/api/control/${name}/start`));
+  const waiting = isStarting(name);
+  const failed = startFailed(name);
   sw.classList.toggle("starting", waiting);
+  sw.classList.toggle("failed", failed);
   sw.disabled = a.status === "disabled" || waiting;
   const label = waiting ? `${NAMES[name]} está ligando`
+    : failed ? `${NAMES[name]} falhou ao ligar: tentar de novo`
     : online ? `${NAMES[name]} ligado: abrir controles` : `Ligar ${NAMES[name]}`;
   sw.title = label;
   sw.setAttribute("aria-label", label);
@@ -240,6 +277,7 @@ async function flipSwitch(name) {
 }
 
 function renderRooms(agents) {
+  announceFailures();
   for (const name of AGENTS) {
     const a = agents[name] || { status: "offline", agent_state: "OFFLINE", detail: {} };
     const room = $(`[data-room="${name}"]`);
@@ -247,6 +285,8 @@ function renderRooms(agents) {
       room.classList.remove("state-WORKING", "state-WAITING_USER", "state-IDLE", "state-OFFLINE");
       room.classList.add(`state-${a.agent_state}`);
       room.classList.toggle("lights-off", a.agent_state === "OFFLINE");
+      const sign = $(".offline-sign", room);
+      if (sign) sign.textContent = startFailed(name) ? "falhou ao ligar" : isStarting(name) ? "ligando…" : "fora do ar";
     }
     renderSwitch(name, a);
     const meta = $(`#meta-${name}`);
@@ -254,10 +294,12 @@ function renderRooms(agents) {
     if (meta) {
       const port = d.port ? ` · porta ${d.port}` : "";
       meta.textContent = a.status === "disabled" ? "desabilitado"
-        : `${isStarting(name) ? "ligando…" : STATE_TEXT[a.agent_state]}${port}`;
+        : `${isStarting(name) ? "ligando…" : startFailed(name) ? "falhou ao ligar" : STATE_TEXT[a.agent_state]}${port}`;
     }
     const tag = $(`#tag-${name}`);
-    if (tag) tag.textContent = `${NAMES[name]}${d.port ? ` :${d.port}` : ""}`;
+    if (tag) {
+      tag.textContent = NAMES[name] + (isStarting(name) ? ": ligando…" : startFailed(name) ? ": falhou" : d.port ? ` :${d.port}` : "");
+    }
   }
   const cc = agents.claude_code || {};
   const ccd = cc.detail || {};
@@ -576,7 +618,7 @@ function actionsSignature() {
   let data;
   if (panel.kind === "agent") {
     const a = (snapshot.agents || {})[panel.key] || {};
-    data = [a.status, a.agent_state, ((a.detail || {}).models || []).length > 0];
+    data = [a.status, a.agent_state, ((a.detail || {}).models || []).length > 0, a.start, isStarting(panel.key)];
   } else {
     const dock = snapshot.docker || {};
     const c = (dock.containers || []).find((x) => x.name === panel.key);
@@ -622,7 +664,8 @@ function renderAgentPanel(name, actions) {
       ["Último render", d.last_output ? d.last_output.filename : null],
       ["VRAM", d.vram_total_mb ? `${fmtMB(d.vram_used_mb)} de ${fmtMB(d.vram_total_mb)}` : null]);
   }
-  if (a.error && !online) rows.push(["Último erro", a.error]);
+  if (startFailed(name)) rows.push(["Falhou ao ligar", a.start.detail]);
+  else if (a.error && !online && !isStarting(name)) rows.push(["Último erro", a.error]);
   infoRows(rows);
   if (!actions) return;
 
@@ -636,7 +679,12 @@ function renderAgentPanel(name, actions) {
     return;
   }
   const base = `/api/control/${name}`;
-  actions.append(actionButton("btn-on", name === "llamacpp" ? "Ligar servidor" : "Ligar", `${base}/start`, !online, `Ligar ${NAMES[name]}`));
+  const coming = isStarting(name);
+  if (startFailed(name) && a.start.log_tail) {
+    actions.append(el("pre", { class: "logs logs-short" }, a.start.log_tail));
+  }
+  actions.append(actionButton("btn-on", startFailed(name) ? "Tentar de novo" : name === "llamacpp" ? "Ligar servidor" : "Ligar",
+    `${base}/start`, !online && !coming, `Ligar ${NAMES[name]}`));
   if (name === "ollama") {
     actions.append(actionButton("btn-free", "Descarregar modelos (VRAM 0)", `${base}/unload`,
       online && (d.models || []).length > 0, "Descarregar modelos"));
@@ -644,7 +692,8 @@ function renderAgentPanel(name, actions) {
   if (name === "comfyui") {
     actions.append(actionButton("btn-free", "Limpar cache da GPU", `${base}/free`, online, "Limpar cache da GPU"));
   }
-  actions.append(actionButton("btn-off", name === "ollama" ? "Desligar daemon" : "Desligar", `${base}/stop`, online, `Desligar ${NAMES[name]}`));
+  actions.append(actionButton("btn-off", name === "ollama" ? "Desligar daemon" : "Desligar", `${base}/stop`, online || coming, `Desligar ${NAMES[name]}`),
+    el("button", { type: "button", class: "btn", onclick: () => openLogs(NAMES[name], `/api/logs/${name}`) }, "Ver logs"));
 }
 
 function renderContainerPanel(cname, actions) {
@@ -664,7 +713,7 @@ function renderContainerPanel(cname, actions) {
     actionButton("btn-on", "Iniciar", `${base}/start`, allow && !running, `Iniciar ${cname}`),
     actionButton("btn-free", "Reiniciar", `${base}/restart`, allow && running, `Reiniciar ${cname}`),
     actionButton("btn-off", "Parar", `${base}/stop`, allow && running, `Parar ${cname}`),
-    el("button", { type: "button", class: "btn", onclick: () => openLogs(cname) }, "Ver logs"),
+    el("button", { type: "button", class: "btn", onclick: () => openLogs(cname, `/api/docker/${encodeURIComponent(cname)}/logs`) }, "Ver logs"),
   );
   if (!allow) {
     actions.append(el("p", { class: "panel-note" }, "Controle do Docker desligado no config.json (allow_control_from_ui)."));
@@ -680,17 +729,19 @@ function openModal(title, ...content) {
   if (!dlg.open) dlg.showModal();
 }
 
-async function openLogs(cname) {
+async function openLogs(title, url) {
   const pre = el("pre", { class: "logs" }, "carregando…");
   const reload = el("button", { type: "button", class: "btn btn-small", onclick: () => load() }, "Atualizar");
-  openModal(`Logs: ${cname}`, el("p", {}, reload), pre);
+  const when = el("span", { class: "logs-when" });
+  openModal(`Logs: ${title}`, el("p", {}, reload, when), pre);
   async function load() {
     pre.textContent = "carregando…";
     try {
-      const res = await fetch(`/api/docker/${encodeURIComponent(cname)}/logs?tail=200`);
+      const res = await fetch(`${url}?tail=200`);
       const body = await res.json();
       pre.textContent = body.ok ? body.logs || "(sem logs)" : `Não foi possível ler os logs: ${body.detail}`;
       pre.scrollTop = pre.scrollHeight;
+      when.textContent = body.modified ? `última escrita em ${new Date(body.modified * 1000).toLocaleString("pt-BR")}` : "";
     } catch (err) {
       pre.textContent = `Sem resposta do painel: ${err.message}`;
     }
@@ -712,7 +763,10 @@ async function openGpuProcesses() {
     body.replaceChildren(el("p", {}, "nvidia-smi não está disponível nesta máquina."));
     return;
   }
-  const rows = [...data.processes].sort((a, b) => (b.vram_mb || 0) - (a.vram_mb || 0));
+  // serviços do painel primeiro; os do Windows ficam à parte, sem botão
+  const rows = data.processes.filter((p) => !p.system)
+    .sort((a, b) => !!b.service - !!a.service || (b.vram_mb || 0) - (a.vram_mb || 0));
+  const system = data.processes.filter((p) => p.system).map((p) => p.name).sort();
   const tbody = el("tbody");
   for (const p of rows) {
     let armed = false;
@@ -732,9 +786,9 @@ async function openGpuProcesses() {
       if (res.ok) btn.closest("tr").remove();
       else { btn.disabled = false; btn.textContent = "Encerrar"; armed = false; }
     });
-    tbody.append(el("tr", {},
+    tbody.append(el("tr", p.service ? { class: "ours" } : {},
       el("td", { class: "num" }, String(p.pid)),
-      el("td", {}, p.name),
+      el("td", {}, p.name, p.service ? el("b", { class: "service-tag" }, NAMES[p.service]) : null),
       el("td", { class: "num" }, p.vram_mb == null ? "n/d" : fmtMB(p.vram_mb)),
       el("td", {}, btn)));
   }
@@ -746,6 +800,8 @@ async function openGpuProcesses() {
     el("table", { class: "pids" },
       el("thead", {}, el("tr", {}, el("th", {}, "PID"), el("th", {}, "Processo"), el("th", {}, "VRAM"), el("th", {}, ""))),
       tbody),
+    system.length ? el("details", {}, el("summary", {}, `${system.length} processos do Windows, protegidos`),
+      el("p", { class: "panel-note" }, `${system.join(", ")}. Encerrá-los pode derrubar a área de trabalho.`)) : null,
     wddm, note);
 }
 
@@ -773,6 +829,7 @@ function bindEvents() {
     sw.addEventListener("keydown", (ev) => ev.stopPropagation());
   }
   $("#control-panel .panel-close").addEventListener("click", closePanel);
+  $("#mute").addEventListener("click", toggleMute);
   $("#wall-monitor").addEventListener("click", openGpuProcesses);
   $("#comfy-canvas").addEventListener("click", (ev) => {
     ev.stopPropagation(); // não abrir o painel da sala

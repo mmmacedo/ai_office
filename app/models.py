@@ -15,7 +15,8 @@ Exemplo de snapshot:
           "gpus": [{"index": 0, "name": "NVIDIA GeForce RTX 4090",
                     "vram_total_mb": 24564, "vram_used_mb": 9120,
                     "utilization_pct": 37, "temperature_c": 52}],
-          "processes": [{"pid": 4321, "name": "ollama.exe", "vram_mb": 6100}]
+          "processes": [{"pid": 4321, "name": "ollama.exe", "vram_mb": 6100,
+                         "system": false}]
         },
         "ram": {"total_mb": 65384, "used_mb": 21002, "percent": 32.1}
       },
@@ -30,15 +31,20 @@ Exemplo de snapshot:
                                                  "agent_state": "WAITING_USER",
                                                  "last_activity_s": 3,
                                                  "current_task": "Edit server.py",
-                                                 "waiting_permission": true, "active": true}]},
-                        "error": null},
+                                                 "waiting_permission": true, "active": true,
+                                                 "turn": "running",
+                                                 "prompt_at": "2026-12-11T22:28:10.120Z"}]},
+                        "error": null, "start": null},
         "ollama": {"service": "ollama", "status": "online", "agent_state": "WORKING",
                    "detail": {"url": "http://127.0.0.1:11434", "port": 11434,
                               "models": [{"name": "llama3.1:8b", "vram_mb": 6100}]},
-                   "error": null},
+                   "error": null, "start": null},
         "llamacpp": {"service": "llamacpp", "status": "offline", "agent_state": "OFFLINE",
                      "detail": {"url": "http://127.0.0.1:8080", "port": 8080},
-                     "error": "connection refused"},
+                     "error": "connection refused",
+                     "start": {"state": "failed",
+                               "detail": "o processo terminou antes de responder (código 1)",
+                               "log_tail": "error: failed to load model"}},
         "comfyui": {"service": "comfyui", "status": "online", "agent_state": "IDLE",
                     "detail": {"url": "http://127.0.0.1:8188", "port": 8188,
                                "queue_running": 0, "queue_pending": 0,
@@ -48,7 +54,7 @@ Exemplo de snapshot:
                                                "subfolder": "", "type": "output",
                                                "kind": "image", "prompt_id": "a1b2",
                                                "url": "http://127.0.0.1:8188/view?filename=ComfyUI_00042_.png&subfolder=&type=output"}},
-                    "error": null}
+                    "error": null, "start": null}
       },
       "docker": {
         "status": "online",
@@ -58,7 +64,8 @@ Exemplo de snapshot:
                         "ports": ["3000->8080/tcp"], "project": "chat"}]
       },
       "modes": [{"id": "imagem", "label": "Modo imagem",
-                 "start": ["comfyui"], "active": false}]
+                 "start": ["comfyui"], "active": false}],
+      "notifications": {"muted": false}
     }
 """
 from __future__ import annotations
@@ -103,6 +110,7 @@ class GpuProcess(TypedDict):
     pid: int
     name: str
     vram_mb: int | None
+    system: bool  # parte do Windows: não pode ser encerrado pelo painel
 
 
 class GpuSnapshot(TypedDict):
@@ -122,12 +130,25 @@ class HardwareSnapshot(TypedDict):
     ram: RamSnapshot
 
 
+class StartInfo(TypedDict):
+    """Serviço que o painel mandou ligar e ainda não respondeu."""
+
+    state: Literal["starting", "failed"]
+    detail: str | None
+    log_tail: str | None  # últimas linhas do log desta tentativa
+
+
+class NotificationsInfo(TypedDict):
+    muted: bool  # modo silencioso
+
+
 class AgentSnapshot(TypedDict):
     service: ServiceName
     status: ServiceStatus
     agent_state: str  # valor de AgentState
     detail: dict[str, Any]
     error: str | None
+    start: StartInfo | None
 
 
 class ContainerInfo(TypedDict):
@@ -159,6 +180,7 @@ class Snapshot(TypedDict):
     agents: dict[str, AgentSnapshot]
     docker: DockerSnapshot
     modes: list[ModeInfo]
+    notifications: NotificationsInfo
 
 
 class ControlResponse(TypedDict):

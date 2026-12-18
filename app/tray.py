@@ -17,6 +17,7 @@ import uvicorn
 
 from app import autostart, claude_hook
 from app.config import PROJECT_ROOT, load_config
+from app.notices import NOTICES
 
 log = logging.getLogger("office.tray")
 
@@ -146,16 +147,17 @@ def run_icon(panel: PanelServer, url: str, logs_dir: Path) -> None:
         icon.visible = True
         while not stopping.is_set():
             try:
-                signal = notices.get(timeout=TOOLTIP_SECONDS)
+                notice = notices.get(timeout=TOOLTIP_SECONDS)
             except queue.Empty:
-                signal = None
+                notice = None
             if stopping.is_set():
                 return
-            if signal:
-                icon.notify(signal["message"] or "Claude Code precisa da sua permissão.",
-                            f"Claude Code esperando você: {signal['project']}"[:63])
+            if notice:
+                icon.notify(notice["message"][:255], notice["title"][:63])
             if not panel.thread.is_alive():
-                icon.notify("O painel parou. Veja logs/painel.log.", TITLE)
+                icon.title = f"{TITLE}\nO painel parou. Veja logs/painel.log."
+                if not NOTICES.muted:
+                    icon.notify("O painel parou. Veja logs/painel.log.", TITLE)
                 return
             icon.title = tooltip(broadcaster.latest)
 
@@ -168,14 +170,18 @@ def run_icon(panel: PanelServer, url: str, logs_dir: Path) -> None:
         pystray.MenuItem("Avisar quando o Claude Code esperar",
                          toggle(claude_hook.is_installed, claude_hook.install, claude_hook.uninstall),
                          checked=lambda _item: claude_hook.is_installed()),
+        pystray.MenuItem("Modo silencioso (sem notificações)",
+                         toggle(lambda: NOTICES.muted, lambda: NOTICES.set_muted(True),
+                                lambda: NOTICES.set_muted(False)),
+                         checked=lambda _item: NOTICES.muted),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Sair (serviços continuam ligados)", quit_panel),
     ))
-    claude_hook.SIGNALS.listeners.append(notices.put)
+    NOTICES.listeners.append(notices.put)
     try:
         icon.run(setup=keep_updated)
     finally:
-        claude_hook.SIGNALS.listeners.remove(notices.put)
+        NOTICES.listeners.remove(notices.put)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -18,6 +18,8 @@ import psutil
 from app.collectors._util import err_text
 from app.config import service_port
 from app.models import ControlResponse
+from app.service_logs import log_path as service_log_path
+from app.starts import STARTS
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -153,6 +155,19 @@ def service_processes(service_cfg: dict[str, Any]) -> list[Any]:
                                       service_cfg.get("working_dir")) if serves_port(p, port)]
 
 
+def service_pids(services: dict[str, dict[str, Any]]) -> dict[int, str]:
+    """PID -> serviço, com os filhos (o python da .venv abre outro python)."""
+    owners: dict[int, str] = {}
+    for name, cfg in services.items():
+        for proc in service_processes(cfg):
+            owners[proc.pid] = name
+            try:
+                owners.update({child.pid: name for child in proc.children(recursive=True)})
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+    return owners
+
+
 async def _url_responds(url: str | None, timeout: float) -> bool:
     if not url:
         return False
@@ -198,7 +213,7 @@ async def start_service(name: str, service_cfg: dict[str, Any], logs_dir: Path) 
             return _resp(False, "error", f"{name}: working_dir não existe: {working_dir}")
         logs_dir = Path(logs_dir)
         logs_dir.mkdir(parents=True, exist_ok=True)
-        log_path = logs_dir / f"{name}.log"
+        log_path = service_log_path(logs_dir, name)
         kwargs: dict[str, Any] = {
             "cwd": str(working_dir) if working_dir else None,
             "env": build_env(service_cfg.get("env")),
@@ -211,7 +226,9 @@ async def start_service(name: str, service_cfg: dict[str, Any], logs_dir: Path) 
         else:
             kwargs["start_new_session"] = True
         with open(log_path, "ab") as log:
+            offset = log.tell()
             proc = subprocess.Popen(args, stdout=log, **kwargs)
+        STARTS.begin(name, proc, log_path, offset)
         return _resp(True, "started", f"{name} iniciado (PID {proc.pid}); log em {log_path}")
     except FileNotFoundError as exc:
         return _resp(False, "error", f"{name}: executável não encontrado ({exc.filename or exc})")
@@ -265,6 +282,7 @@ async def stop_service(name: str, service_cfg: dict[str, Any], grace_seconds: fl
             return len(unique), terminate_tree(list(unique.values()), grace_seconds)
 
         count, (graceful, killed) = await asyncio.to_thread(_stop)
+        STARTS.clear(name)  # desligar durante o início não é falha
         if count == 0:
             return _resp(True, "not_running", f"{name} não estava rodando")
         return _resp(True, "stopped",

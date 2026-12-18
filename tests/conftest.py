@@ -43,3 +43,15 @@ def sample_config(tmp_path: Path) -> dict:
                     "allow_kill_from_ui": False},
         },
     }
+
+
+@pytest.fixture(autouse=True)
+def _clean_globals():
+    """Estado em memória do painel não passa de um teste para outro."""
+    from app.notices import NOTICES
+    from app.starts import STARTS
+
+    yield
+    STARTS._items.clear()
+    NOTICES.load(None)
+    NOTICES.listeners.clear()
