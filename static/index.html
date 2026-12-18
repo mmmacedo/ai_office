@@ -11,6 +11,7 @@
     <h1>Escritório dos agentes</h1>
     <span id="ws-status" class="ws-pill" data-state="off" role="status">desconectado</span>
     <span id="last-update" class="hud-time"></span>
+    <div id="modes" class="modes" role="group" aria-label="Modo da GPU"></div>
   </header>
 
   <!-- Planta do escritório: 5 zonas (ver ARCHITECTURE.md §2) -->
@@ -18,7 +19,7 @@
     <section class="room" id="room-war" data-service="claude_code" data-room="claude_code" tabindex="0"
              aria-label="Sala de Guerra: Claude Code">
       <h2 class="room-title">Sala de Guerra</h2>
-      <div class="whiteboard"><p class="wb-label">tarefa atual</p><p id="war-task" class="wb-task">—</p></div>
+      <div class="whiteboard"><p id="war-label" class="wb-label">tarefa atual</p><p id="war-task" class="wb-task">—</p></div>
       <div class="desk desk-war">
         <span class="screen"></span><span class="screen"></span><span class="screen"></span>
       </div>
@@ -92,7 +93,8 @@
 
     <!-- personagens (posicionados por app.js sobre os slots) -->
     <div id="agents" aria-hidden="true">
-      <div class="agent" data-agent="claude_code"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_claude.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <!-- modelo: app.js cria um por sessão do Claude Code -->
+      <div class="agent" data-agent="claude_code" hidden><span class="bubble"></span><img class="sprite" src="/static/assets/agent_claude.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
       <div class="agent" data-agent="comfyui"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_comfy.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
       <div class="agent" data-agent="ollama"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_ollama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
       <div class="agent" data-agent="llamacpp"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_llama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
@@ -114,8 +116,20 @@
     <div id="modal-body"></div>
   </dialog>
 
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3 id="confirm-title"></h3>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="btn" value="no" autofocus>Cancelar</button>
+        <button class="btn btn-off" id="confirm-yes" value="yes"></button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toasts" aria-live="polite"></div>
 
+  <script src="/static/history.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

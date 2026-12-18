@@ -17,6 +17,8 @@ CLI_TIMEOUT_SECONDS = 5.0
 CONTROL_TIMEOUT_SECONDS = 60.0
 # nomes de container válidos no Docker
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+PROJECT_LABEL = "com.docker.compose.project"
+PROJECT_TIMEOUT_SECONDS = 180.0
 
 _client: Any = None
 
@@ -70,7 +72,17 @@ def parse_api_container(d: dict[str, Any]) -> ContainerInfo:
         "state": (d.get("State") or "unknown").lower(),
         "status": d.get("Status") or "",
         "ports": ports,
+        "project": (d.get("Labels") or {}).get(PROJECT_LABEL),
     }
+
+
+def _cli_label(labels: str, key: str) -> str | None:
+    """Valor de um rótulo em "a=1,b=2" (formato da CLI)."""
+    for part in labels.split(","):
+        name, sep, value = part.partition("=")
+        if sep and name.strip() == key:
+            return value
+    return None
 
 
 def parse_cli_ps(text: str) -> list[ContainerInfo]:
@@ -96,6 +108,7 @@ def parse_cli_ps(text: str) -> list[ContainerInfo]:
             "state": (d.get("State") or "unknown").lower(),
             "status": d.get("Status") or "",
             "ports": sorted(set(ports)),
+            "project": _cli_label(d.get("Labels") or "", PROJECT_LABEL),
         })
     return result
 
@@ -167,6 +180,39 @@ async def control(cfg: dict[str, Any], container_name: str, action: str) -> dict
         if rc == 0:
             return {"ok": True, "result": result, "detail": f"{container_name}: {action} ok"}
         return {"ok": False, "result": "error", "detail": err.strip()[:300] or err_text(sdk_exc)}
+
+
+async def control_project(cfg: dict[str, Any], project: str, action: str) -> dict[str, Any]:
+    """start/stop/restart de todos os containers de um projeto do Compose."""
+    if not cfg.get("allow_control_from_ui", False):
+        return {"ok": False, "result": "forbidden", "detail": "controle do Docker desabilitado no config"}
+    if action not in CONTROL_ACTIONS:
+        return {"ok": False, "result": "error", "detail": f"ação inválida: {action}"}
+    snap = await collect(cfg)
+    members = [c for c in snap["containers"] if c.get("project") == project]
+    # só projetos que o Docker listou, com nome que não pode virar opção da CLI
+    if not members or not NAME_RE.match(project):
+        return {"ok": False, "result": "error", "detail": f"projeto não encontrado: {project}"}
+    result = {"start": "started", "stop": "stopped", "restart": "restarted"}[action]
+    if cfg.get("monitor_all", True):
+        # o Compose respeita a ordem de dependências (banco antes da aplicação)
+        try:
+            rc, _, err = await _run_cli("compose", "-p", project, action, timeout=PROJECT_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            return {"ok": False, "result": "error", "detail": f"{project}: {action} passou do tempo limite"}
+        except OSError:
+            pass  # sem CLI: um a um, abaixo
+        else:
+            if rc == 0:
+                return {"ok": True, "result": result, "detail": f"{project}: {len(members)} containers"}
+            return {"ok": False, "result": "error", "detail": err.strip()[-300:] or f"{project}: falhou"}
+    running = [c["name"] for c in members if c["state"] == "running"]
+    names = [c["name"] for c in members if c["name"] not in running] if action == "start" else running
+    answers = await asyncio.gather(*(control(cfg, n, action) for n in names))
+    failed = [a["detail"] for a in answers if not a["ok"]]
+    if failed:
+        return {"ok": False, "result": "error", "detail": "; ".join(failed)[:300]}
+    return {"ok": True, "result": result, "detail": f"{project}: {len(names)} containers"}
 
 
 async def logs(cfg: dict[str, Any], container_name: str, tail: int = 200) -> str:

@@ -17,7 +17,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from app import claude_hook
 from app.collectors._util import err_text
+from app.state import map_to_agent_state
 
 # Arquivo parado há mais que isso com tool_use pendente -> aguardando permissão
 # (sobrescrevível por `waiting_after_seconds` no config).
@@ -29,25 +31,31 @@ NO_PERMISSION_TOOLS = frozenset({
 })
 TAIL_BYTES_PER_LINE = 4096
 MAX_TASK_LEN = 80
+MAX_SESSIONS = 4
 
 # Campo do input mais descritivo por ferramenta.
 TARGET_KEYS = ("file_path", "notebook_path", "path", "command", "pattern", "url", "query",
                "description", "prompt", "skill")
 
 
-def find_latest_session(projects_dir: Path) -> Path | None:
-    """Retorna o .jsonl modificado mais recentemente (qualquer projeto) ou None."""
+def find_sessions(projects_dir: Path | None) -> list[tuple[float, Path]]:
+    """(mtime, .jsonl) de todas as sessões, da mais recente para a mais antiga."""
     if projects_dir is None or not Path(projects_dir).is_dir():
-        return None
-    best: tuple[float, Path] | None = None
+        return []
+    found: list[tuple[float, Path]] = []
     for path in Path(projects_dir).glob("*/*.jsonl"):
         try:
             mtime = path.stat().st_mtime
         except OSError:
             continue
-        if best is None or mtime > best[0]:
-            best = (mtime, path)
-    return best[1] if best else None
+        found.append((mtime, path))
+    return sorted(found, key=lambda item: item[0], reverse=True)
+
+
+def find_latest_session(projects_dir: Path) -> Path | None:
+    """Retorna o .jsonl modificado mais recentemente (qualquer projeto) ou None."""
+    sessions = find_sessions(projects_dir)
+    return sessions[0][1] if sessions else None
 
 
 def read_tail_events(path: Path, max_lines: int = 50) -> list[dict[str, Any]]:
@@ -160,23 +168,58 @@ def _project_name(path: Path, events: list[dict[str, Any]]) -> str:
     return path.parent.name
 
 
+_events_cache: dict[Path, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def _events(path: Path, mtime: float) -> list[dict[str, Any]]:
+    """Eventos da sessão, relidos só quando o arquivo muda."""
+    cached = _events_cache.get(path)
+    if cached is None or cached[0] != mtime:
+        cached = _events_cache[path] = (mtime, read_tail_events(path))
+    return cached[1]
+
+
+def _session_info(path: Path, mtime: float, now: float, cfg: dict[str, Any],
+                  hooked: bool) -> dict[str, Any]:
+    events = _events(path, mtime)
+    since = max(0.0, now - mtime)
+    activity = infer_activity(events, since, float(cfg.get("idle_timeout_seconds") or 15),
+                              float(cfg.get("waiting_after_seconds") or WAITING_AFTER_SECONDS))
+    if claude_hook.SIGNALS.is_waiting(path.stem, mtime):
+        activity["waiting_permission"] = True
+    elif hooked and activity["waiting_permission"]:
+        # com o hook instalado, pendente sem aviso = ferramenta demorada, não permissão
+        activity.update(waiting_permission=False, active=True)
+    return {"id": path.stem, "project": _project_name(path, events), "last_activity_s": int(since),
+            "agent_state": map_to_agent_state("claude_code", "online", activity).value, **activity}
+
+
 def _collect_sync(cfg: dict[str, Any]) -> dict[str, Any]:
     projects_dir = cfg.get("projects_dir")
     detail: dict[str, Any] = {"project": None, "last_activity_s": None, "current_task": None,
-                              "waiting_permission": False, "active": False}
-    session = find_latest_session(Path(projects_dir)) if projects_dir else None
-    if session is None:
+                              "waiting_permission": False, "active": False,
+                              "sessions_total": 0, "sessions": []}
+    found = find_sessions(Path(projects_dir)) if projects_dir else []
+    if not found:
         return {"status": "offline", "detail": detail, "error": "nenhuma sessão encontrada"}
-    since = max(0.0, time.time() - session.stat().st_mtime)
+    now = time.time()
     offline_after = float(cfg.get("offline_after_seconds") or 1800)
-    events = read_tail_events(session)
-    detail["project"] = _project_name(session, events)
-    detail["last_activity_s"] = int(since)
-    if since > offline_after:
+    recent = [(m, p) for m, p in found if now - m <= offline_after]
+    for path in set(_events_cache) - {p for _, p in recent}:
+        _events_cache.pop(path, None)
+    if not recent:
+        mtime, path = found[0]
+        detail["project"] = _project_name(path, read_tail_events(path))
+        detail["last_activity_s"] = int(now - mtime)
         return {"status": "offline", "detail": detail, "error": None}
-    detail.update(infer_activity(
-        events, since, float(cfg.get("idle_timeout_seconds") or 15),
-        float(cfg.get("waiting_after_seconds") or WAITING_AFTER_SECONDS)))
+    hooked = claude_hook.is_installed(claude_hook.settings_path(Path(projects_dir)))
+    sessions = [_session_info(p, m, now, cfg, hooked) for m, p in recent]
+    # quem espera o usuário primeiro, depois quem trabalha; empate: a mais recente
+    sessions.sort(key=lambda s: (not s["waiting_permission"], not s["active"]))
+    detail["sessions_total"] = len(sessions)
+    detail["sessions"] = sessions[:max(1, int(cfg.get("max_sessions") or MAX_SESSIONS))]
+    detail.update({k: sessions[0][k] for k in ("project", "last_activity_s", "current_task",
+                                               "waiting_permission", "active")})
     return {"status": "online", "detail": detail, "error": None}
 
 

@@ -122,3 +122,40 @@ def test_last_output_never_serves_html(client, monkeypatch):
 
 def test_last_output_missing(client):
     assert client.get("/api/comfyui/last-output").status_code == 404
+
+
+def test_refusal_is_409_and_force_is_forwarded(client, monkeypatch):
+    seen = []
+
+    async def stop(config, name, force=False):
+        seen.append((name, force))
+        return {"ok": force, "result": "stopped" if force else "busy", "detail": "x"}
+
+    monkeypatch.setattr(server.control, "stop", stop)
+    r = client.post("/api/control/llamacpp/stop")
+    assert r.status_code == 409 and r.json()["result"] == "busy"
+    assert client.post("/api/control/llamacpp/stop?force=true").json()["result"] == "stopped"
+    assert seen == [("llamacpp", False), ("llamacpp", True)]
+
+
+def test_mode_route(client, sample_config, monkeypatch):
+    sample_config["modes"] = {"imagem": {}}
+
+    async def apply(config, mode_id, force=False):
+        return {"ok": True, "result": "applied", "detail": mode_id}
+
+    monkeypatch.setattr(server.control, "apply_mode", apply)
+    assert client.post("/api/control/mode/imagem").json()["result"] == "applied"
+    assert client.post("/api/control/mode/outro").status_code == 404
+
+
+def test_docker_project_forbidden(client):
+    r = client.post("/api/control/docker-project/gaia/stop")
+    assert r.status_code in (403, 409) and r.json()["ok"] is False
+
+
+def test_history_and_claude_event(client):
+    assert set(client.get("/api/history").json()) == {"window_s", "interval_s", "samples", "events"}
+    assert client.post("/api/claude/event", json={"session_id": "x"}).json() == {"ok": False}
+    r = client.post("/api/claude/event", json={}, headers={"Origin": "http://mau.example"})
+    assert r.status_code == 403

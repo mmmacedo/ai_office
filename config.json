@@ -7,13 +7,28 @@
     "http_timeout_seconds": 1.0,
     "stop_grace_seconds": 5
   },
+  "modes": {
+    "imagem": {
+      "label": "Modo imagem",
+      "stop": ["llamacpp"],
+      "unload": ["ollama"],
+      "start": ["comfyui"]
+    },
+    "conversa": {
+      "label": "Modo conversa",
+      "stop": ["comfyui"],
+      "unload": ["ollama"],
+      "start": ["llamacpp"]
+    }
+  },
   "services": {
     "claude_code": {
       "enabled": true,
       "projects_dir": "~/.claude/projects",
       "idle_timeout_seconds": 15,
       "waiting_after_seconds": 3,
-      "offline_after_seconds": 1800
+      "offline_after_seconds": 1800,
+      "max_sessions": 4
     },
     "ollama": {
       "enabled": true,
@@ -37,7 +52,8 @@
         "--jinja", "--no-webui"
       ],
       "working_dir": "D:/Programacao/eva",
-      "process_match": ["llama-server"]
+      "process_match": ["llama-server"],
+      "vram_needed_mb": 9500
     },
     "comfyui": {
       "enabled": true,
@@ -54,7 +70,9 @@
       ],
       "working_dir": "%LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Installs/ComfyUI",
       "env": { "SSLKEYLOGFILE": null },
-      "process_match": ["main.py"]
+      "process_match": ["main.py"],
+      "vram_needed_mb": 8000,
+      "auto_free_minutes": 15
     },
     "docker": {
       "enabled": true,

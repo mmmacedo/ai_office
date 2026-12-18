@@ -73,6 +73,15 @@ Rotas de controle respondem `{"ok": bool, "result": "...", "detail": "..."}`.
 
 ---
 
+### Rotas além do lifecycle básico
+- `POST /api/control/mode/{id}`: aplica um modo de `modes` no config (desliga, descarrega, depois liga). Resultado `applied`.
+- `POST /api/control/docker-project/{projeto}/{start|stop|restart}`: todos os containers do projeto do Compose.
+- `GET /api/history`: `{"window_s", "interval_s", "samples": [{"t", "vram_used_mb", "vram_total_mb", "temperature_c", "utilization_pct", "agents"}], "events": [{"t", "text"}]}`.
+- `POST /api/claude/event`: recebe `session_id`, `notification_type`, `message` e `cwd` do hook.
+- `start`, `stop` e `mode` podem responder HTTP 409 com `result` `busy` ou `low_vram`; repetir com `?force=true` confirma.
+
+O contrato completo do snapshot, com `modes`, `detail.sessions`, `temperature_c` e `project`, está em `app/models.py`.
+
 ## 4. Estrutura de Pastas
 
 ```text
@@ -95,13 +104,19 @@ office_ai/
 │   ├── lifecycle.py          # start/stop/unload/free/kill (Windows-first)
 │   ├── tray.py               # Servidor em thread + ícone (pystray)
 │   ├── autostart.py          # Atalho na pasta Inicializar
+│   ├── control.py            # Recusas (ocupado, pouca VRAM) e modos de GPU
+│   ├── autofree.py           # Libera a VRAM do ComfyUI parado
+│   ├── history.py            # Última hora em memória
+│   ├── claude_hook.py        # Avisos do Claude Code e instalação do hook
 │   └── collectors/           # gpu, system, ollama, llamacpp, comfyui, docker_svc, claude_code
+├── tools/claude_hook.py      # Script chamado pelo hook do Claude Code
 ├── tests/                    # pytest + fixtures (sem dependência de GPU/Docker)
 ├── logs/                     # Logs dos processos iniciados pela UI (ignorado no git)
 └── static/
     ├── index.html            # Estrutura da tela e HUD
     ├── style.css             # Recorte de papel e layout das salas
     ├── app.js                # Cliente WebSocket e menus de controle
+    ├── history.js            # Gráfico da última hora
     └── assets/               # room_*.jpg, agent_*.png, desk/rack/couch/coffee/mug.png
 ```
 

@@ -18,9 +18,12 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 
-from app import lifecycle
+from app import control, lifecycle
+from app.autofree import AutoFree
+from app.claude_hook import SIGNALS
 from app.collectors import collect_all, comfyui_ws, docker_svc, gpu
 from app.config import PROJECT_ROOT, load_config
+from app.history import History
 from app.security import LocalOnlyMiddleware
 
 log = logging.getLogger("office")
@@ -58,11 +61,16 @@ class Broadcaster:
 
 
 broadcaster = Broadcaster()
+history = History()
+auto_free = AutoFree()
 
 
 async def refresh(config: dict[str, Any], client: httpx.AsyncClient) -> dict[str, Any]:
     snapshot = await collect_all(config, client)
     await broadcaster.broadcast(snapshot)  # type: ignore[arg-type]
+    history.observe(snapshot)  # type: ignore[arg-type]
+    if await auto_free.observe(snapshot, control.service_cfg(config, "comfyui")):  # type: ignore[arg-type]
+        history.note("VRAM do ComfyUI liberada por inatividade")
     return snapshot  # type: ignore[return-value]
 
 
@@ -134,6 +142,13 @@ def _service_cfg(name: str) -> dict[str, Any]:
 def _refused(status: int, result: str, detail: str) -> JSONResponse:
     """Erro HTTP mantendo o contrato {ok, result, detail} das rotas de controle."""
     return JSONResponse(status_code=status, content={"ok": False, "result": result, "detail": detail})
+
+
+def _control_answer(result: Any) -> Any:
+    """Recusa que o usuário pode confirmar vira 409, no mesmo contrato."""
+    if result["result"] in ("busy", "low_vram"):
+        return _refused(409, result["result"], result["detail"])
+    return dict(result)
 
 
 def _check_lifecycle(service: str) -> dict[str, Any]:
@@ -216,6 +231,23 @@ async def control_comfyui_free() -> dict[str, Any]:
     return dict(await lifecycle.comfyui_free(_service_cfg("comfyui")))
 
 
+@app.post("/api/control/mode/{mode_id}")
+async def control_mode(mode_id: str, force: bool = False) -> Any:
+    """Troca de modo de GPU (config `modes`): desliga uns serviços e liga outros."""
+    if mode_id not in _config()["modes"]:
+        raise HTTPException(status_code=404, detail=f"modo desconhecido: {mode_id}")
+    return _control_answer(await control.apply_mode(_config(), mode_id, force))
+
+
+@app.post("/api/control/docker-project/{project}/{action}")
+async def control_docker_project(project: str, action: str) -> Any:
+    """start/stop/restart de todos os containers de um projeto do Compose."""
+    result = await docker_svc.control_project(_service_cfg("docker"), project, action)
+    if result["result"] == "forbidden":
+        return _refused(403, "forbidden", result["detail"])
+    return result
+
+
 @app.post("/api/control/docker/{container_name}/{action}")
 async def control_docker(container_name: str, action: str) -> Any:
     """action ∈ {start, stop, restart}; 403 se allow_control_from_ui=false."""
@@ -231,21 +263,17 @@ async def control_docker(container_name: str, action: str) -> Any:
 
 
 @app.post("/api/control/{service}/start")
-async def control_start(service: str) -> dict[str, Any]:
-    """service ∈ LIFECYCLE_SERVICES -> app.lifecycle.start_service."""
-    svc = _check_lifecycle(service)
-    return dict(await lifecycle.start_service(service, svc, _config()["server"]["logs_dir"]))
+async def control_start(service: str, force: bool = False) -> Any:
+    """409 `low_vram` se não couber na GPU; `?force=true` confirma."""
+    _check_lifecycle(service)
+    return _control_answer(await control.start(_config(), service, force))
 
 
 @app.post("/api/control/{service}/stop")
-async def control_stop(service: str) -> dict[str, Any]:
-    """service ∈ LIFECYCLE_SERVICES -> app.lifecycle.stop_service."""
-    svc = _check_lifecycle(service)
-    grace = float(_config()["server"].get("stop_grace_seconds", 5))
-    if service == "ollama":
-        # descarrega os modelos antes de derrubar (melhor esforço)
-        await lifecycle.ollama_unload(svc)
-    return dict(await lifecycle.stop_service(service, svc, grace))
+async def control_stop(service: str, force: bool = False) -> Any:
+    """409 `busy` se estiver trabalhando; `?force=true` confirma."""
+    _check_lifecycle(service)
+    return _control_answer(await control.stop(_config(), service, force))
 
 
 @app.get("/api/docker/{container_name}/logs")
@@ -258,6 +286,18 @@ async def docker_logs(container_name: str, tail: int = 200) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "container": container_name, "logs": "", "detail": str(exc)[:300]}
     return {"ok": True, "container": container_name, "logs": text, "detail": ""}
+
+
+@app.get("/api/history")
+async def get_history() -> dict[str, Any]:
+    """Última hora de VRAM, temperatura, estado dos serviços e eventos (só em memória)."""
+    return history.dump()
+
+
+@app.post("/api/claude/event")
+async def claude_event(event: dict[str, Any]) -> dict[str, Any]:
+    """Recebe o hook `Notification` do Claude Code (tools/claude_hook.py)."""
+    return {"ok": SIGNALS.receive(event)}
 
 
 @app.get("/api/gpu/processes")

@@ -16,6 +16,7 @@ import httpx
 import psutil
 
 from app.collectors._util import err_text
+from app.config import service_port
 from app.models import ControlResponse
 
 IS_WINDOWS = sys.platform == "win32"
@@ -124,6 +125,34 @@ def find_processes(process_match: list[str], working_dir: Path | None = None) ->
     return found
 
 
+def serves_port(proc: Any, port: int | None) -> bool:
+    """False se o processo é claramente de outra porta (outra cópia do mesmo programa).
+
+    Vale `--port N` da linha de comando; sem ele, as portas que o processo escuta. Na dúvida
+    (ainda carregando, acesso negado) considera que é o serviço.
+    """
+    if port is None:
+        return True
+    try:
+        args = [str(a) for a in proc.cmdline()]
+        for i, arg in enumerate(args):
+            flag, sep, value = arg.partition("=")
+            if flag == "--port":
+                return (value if sep else "".join(args[i + 1:i + 2])) == str(port)
+        listening = {c.laddr.port for c in proc.net_connections(kind="inet")
+                     if c.status == psutil.CONN_LISTEN}
+        return not listening or port in listening
+    except (psutil.Error, OSError, AttributeError):
+        return True
+
+
+def service_processes(service_cfg: dict[str, Any]) -> list[Any]:
+    """Processos do serviço: casam com `process_match` e não são de outra porta."""
+    port = service_port(service_cfg.get("url") or "")
+    return [p for p in find_processes(service_cfg.get("process_match") or [],
+                                      service_cfg.get("working_dir")) if serves_port(p, port)]
+
+
 async def _url_responds(url: str | None, timeout: float) -> bool:
     if not url:
         return False
@@ -138,8 +167,7 @@ async def _url_responds(url: str | None, timeout: float) -> bool:
 async def running_reason(service_cfg: dict[str, Any]) -> str | None:
     """Motivo pelo qual o serviço é considerado de pé, ou None se não está."""
     timeout = float(service_cfg.get("http_timeout_seconds") or DEFAULT_HTTP_TIMEOUT)
-    procs = await asyncio.to_thread(find_processes, service_cfg.get("process_match") or [],
-                                    service_cfg.get("working_dir"))
+    procs = await asyncio.to_thread(service_processes, service_cfg)
     if procs:
         return "PID " + ", ".join(str(p.pid) for p in procs[:5])
     url = service_cfg.get("url")
@@ -229,11 +257,10 @@ async def stop_service(name: str, service_cfg: dict[str, Any], grace_seconds: fl
     """Derruba o serviço. "not_running" se nada for encontrado."""
     try:
         def _stop() -> tuple[int, tuple[int, int]]:
-            working_dir = service_cfg.get("working_dir")
-            procs = find_processes(service_cfg.get("process_match") or [], working_dir)
+            procs = service_processes(service_cfg)
             extra = service_cfg.get("extra_stop_processes") or []
             if extra:
-                procs += find_processes(extra, working_dir)
+                procs += find_processes(extra, service_cfg.get("working_dir"))
             unique = {p.pid: p for p in procs}
             return len(unique), terminate_tree(list(unique.values()), grace_seconds)
 

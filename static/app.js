@@ -20,11 +20,14 @@ const RESULT_TEXT = {
   killed: "Processo encerrado",
   forbidden: "Bloqueado pelo config.json",
   error: "Falhou",
+  applied: "Pronto",
+  busy: "Ocupado",
+  low_vram: "Pouca VRAM",
 };
 const STATE_TEXT = {
   WORKING: "trabalhando",
   WAITING_USER: "aguardando você",
-  IDLE: "na copa (VRAM livre)",
+  IDLE: "na copa",
   OFFLINE: "fora do ar",
 };
 
@@ -72,11 +75,41 @@ function connectWS(delay = 1000) {
 
 // ---------------- ações ----------------
 
-async function control(path, label) {
-  busy.add(path);
+// Recusas que o usuário pode confirmar: texto do botão que insiste.
+const FORCE_TEXT = { busy: "Interromper mesmo assim", low_vram: "Ligar mesmo assim" };
+
+function refreshActions() {
   refreshPanel();
+  if (!snapshot) return;
+  renderModes(snapshot.modes || []);
+  renderDock(snapshot.docker || {});
+}
+
+async function control(path, label) {
+  const body = await request(path, label);
+  if (!FORCE_TEXT[body.result]) return body;
+  const yes = await confirmDialog(`${label}?`, `${body.detail}.`, FORCE_TEXT[body.result]);
+  return yes ? request(path, label, true) : body;
+}
+
+function confirmDialog(title, text, yesLabel) {
+  const dlg = $("#confirm");
+  if (dlg.open) return Promise.resolve(false);
+  $("#confirm-title").textContent = title;
+  $("#confirm-text").textContent = text;
+  $("#confirm-yes").textContent = yesLabel;
+  dlg.returnValue = "no"; // Esc fecha sem confirmar
+  dlg.showModal();
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "yes"), { once: true });
+  });
+}
+
+async function request(path, label, force = false) {
+  busy.add(path);
+  refreshActions();
   try {
-    const res = await fetch(path, { method: "POST" });
+    const res = await fetch(force ? `${path}?force=true` : path, { method: "POST" });
     let body;
     try {
       body = await res.json();
@@ -85,6 +118,7 @@ async function control(path, label) {
     }
     const start = path.match(/^\/api\/control\/(\w+)\/start$/);
     if (start && body.result === "started") starting[start[1]] = Date.now();
+    if (FORCE_TEXT[body.result] && !force) return body; // a confirmação explica
     const title = RESULT_TEXT[body.result] || body.result;
     toast(`${label}: ${title}${body.detail ? ` — ${body.detail}` : ""}`, body.ok);
     return body;
@@ -93,7 +127,7 @@ async function control(path, label) {
     return { ok: false, result: "error", detail: String(err) };
   } finally {
     busy.delete(path);
-    refreshPanel();
+    refreshActions();
   }
 }
 
@@ -107,6 +141,7 @@ function toast(text, ok = true) {
 
 // ---------------- formatação ----------------
 
+const ago = (s) => (s < 90 ? `há ${s}s` : `há ${Math.round(s / 60)} min`);
 const gb = (mb) => (mb / 1024).toFixed(1);
 const fmtMB = (mb) => (mb == null ? "—" : mb >= 1024 ? `${gb(mb)} GB` : `${mb} MB`);
 
@@ -140,11 +175,36 @@ function render(snap) {
   snapshot = snap;
   const t = new Date(snap.timestamp);
   $("#last-update").textContent = isNaN(t) ? "" : `atualizado às ${t.toLocaleTimeString("pt-BR")}`;
+  renderModes(snap.modes || []);
   renderRooms(snap.agents || {});
   renderHardware(snap.hardware || {});
   renderDock(snap.docker || { status: "offline", containers: [] });
   placeAgents();
   refreshPanel();
+}
+
+let lastModesSig = "";
+
+function renderModes(modes) {
+  const running = modes.some((m) => busy.has(`/api/control/mode/${m.id}`));
+  const sig = JSON.stringify([modes, running]);
+  if (sig === lastModesSig) return;
+  lastModesSig = sig;
+  $("#modes").replaceChildren(...modes.map((m) => el("button", {
+    type: "button", class: "mode", "aria-pressed": String(m.active), disabled: running,
+    title: m.active ? `${m.label} já está ativo` : `Trocar para ${m.label}: desliga o resto e liga ${m.start.map((n) => NAMES[n]).join(", ")}`,
+    onclick: () => setMode(m),
+  }, m.label)));
+}
+
+async function setMode(m) {
+  if (m.active) return;
+  const body = await control(`/api/control/mode/${encodeURIComponent(m.id)}`, m.label);
+  if (!body.ok) return;
+  for (const name of m.start) {
+    if (((snapshot.agents || {})[name] || {}).status !== "online") starting[name] = Date.now();
+  }
+  renderRooms(snapshot.agents || {});
 }
 
 function isStarting(name) {
@@ -189,11 +249,6 @@ function renderRooms(agents) {
       room.classList.toggle("lights-off", a.agent_state === "OFFLINE");
     }
     renderSwitch(name, a);
-    const agent = $(`.agent[data-agent="${name}"]`);
-    agent.classList.remove("state-WORKING", "state-WAITING_USER", "state-IDLE", "state-OFFLINE");
-    agent.classList.add(`state-${a.agent_state}`);
-    $(".bubble", agent).textContent = a.agent_state === "WAITING_USER" ? "!" : bubbleText(name, a);
-
     const meta = $(`#meta-${name}`);
     const d = a.detail || {};
     if (meta) {
@@ -206,12 +261,77 @@ function renderRooms(agents) {
   }
   const cc = agents.claude_code || {};
   const ccd = cc.detail || {};
-  $("#war-task").textContent =
-    cc.agent_state === "WAITING_USER"
-      ? `Aguardando sua permissão: ${ccd.current_task || "ferramenta"}`
-      : ccd.current_task || (cc.status === "online" ? "sem tarefa no momento" : "nenhuma sessão recente");
+  renderPeople(agents);
+  renderWhiteboard(cc, ccd);
   renderStudio(agents.comfyui || {});
 }
+
+function taskText(s) {
+  return s.agent_state === "WAITING_USER"
+    ? `Aguardando sua permissão: ${s.current_task || "ferramenta"}`
+    : s.current_task || "sem tarefa no momento";
+}
+
+function renderWhiteboard(cc, ccd) {
+  const sessions = ccd.sessions || [];
+  const many = sessions.length > 1;
+  $("#war-label").textContent = many ? `tarefas atuais (${ccd.sessions_total} sessões)` : "tarefa atual";
+  const task = $("#war-task");
+  task.classList.toggle("many", many);
+  if (many) {
+    task.replaceChildren(...sessions.slice(0, 3).map((s) => el("span", {}, el("b", {}, `${s.project}: `), taskText(s))));
+  } else {
+    task.textContent = cc.status === "online" ? taskText({ ...ccd, agent_state: cc.agent_state }) : "nenhuma sessão recente";
+  }
+}
+
+// Quem está no escritório: um personagem por serviço e um por sessão do Claude Code.
+function people(agents) {
+  const list = [];
+  for (const name of AGENTS) {
+    const a = agents[name] || { agent_state: "OFFLINE", detail: {} };
+    if (name !== "claude_code") {
+      list.push({ key: name, name, state: a.agent_state, bubble: bubbleText(name, a), tag: "" });
+      continue;
+    }
+    const sessions = a.status === "online" ? (a.detail || {}).sessions || [] : [];
+    const working = sessions.filter((s) => s.agent_state === "WORKING").length;
+    for (const s of sessions) {
+      list.push({ key: `claude_code:${s.id}`, name, state: s.agent_state,
+        bubble: working > 1 ? "" : s.current_task || "", tag: sessions.length > 1 ? s.project : "" });
+    }
+  }
+  return list;
+}
+
+function renderPeople(agents) {
+  const list = people(agents);
+  const keep = new Set(list.map((p) => p.key));
+  for (const node of $$(".agent[data-session]")) {
+    if (!keep.has(node.dataset.agent)) {
+      delete agentPos[node.dataset.agent];
+      node.remove();
+    }
+  }
+  for (const p of list) {
+    let node = agentNode(p.key);
+    if (!node) {
+      node = $('.agent[data-agent="claude_code"]').cloneNode(true);
+      node.hidden = false;
+      node.dataset.agent = p.key;
+      node.dataset.session = "";
+      $("#agents").append(node);
+    }
+    node.classList.remove("state-WORKING", "state-WAITING_USER", "state-IDLE", "state-OFFLINE");
+    node.classList.add(`state-${p.state}`);
+    $(".bubble", node).textContent = p.state === "WAITING_USER" ? "!" : p.bubble;
+    let tag = $(".nametag", node);
+    if (p.tag && !tag) node.append(tag = el("span", { class: "nametag" }));
+    if (tag) tag.textContent = p.tag;
+  }
+}
+
+const agentNode = (key) => $(`.agent[data-agent="${CSS.escape(key)}"]`);
 
 let lastThumbUrl = null;
 
@@ -272,7 +392,8 @@ function renderHardware(hw) {
     setBar("#bar-vram", first.vram_used_mb, first.vram_total_mb);
     $("#txt-vram").textContent = `${gb(first.vram_used_mb)} / ${gb(first.vram_total_mb)} GB`;
     const util = first.utilization_pct != null ? ` · uso ${first.utilization_pct}%` : "";
-    $("#gpu-name").textContent = `${first.name}${util} · clique para ver processos`;
+    const temp = first.temperature_c != null ? ` · ${first.temperature_c} °C` : "";
+    $("#gpu-name").textContent = `${first.name}${util}${temp} · clique para ver histórico e processos`;
   } else {
     setBar("#bar-vram", 0, 0);
     $("#txt-vram").textContent = g.status === "error" ? "erro no nvidia-smi" : "sem GPU NVIDIA";
@@ -281,6 +402,42 @@ function renderHardware(hw) {
   const ram = hw.ram || {};
   setBar("#bar-ram", ram.used_mb || 0, ram.total_mb || 0);
   $("#txt-ram").textContent = ram.total_mb ? `${gb(ram.used_mb)} / ${gb(ram.total_mb)} GB` : "—";
+}
+
+function projectCount(all, project) {
+  const members = all.filter((c) => c.project === project);
+  return { total: members.length, running: members.filter((c) => c.state === "running").length };
+}
+
+async function controlProject(project, action, count) {
+  const label = `${action === "start" ? "Ligar" : "Parar"} projeto ${project}`;
+  if (action === "stop"
+    && !await confirmDialog(`${label}?`, `${count.running} containers serão parados. Os dados continuam salvos.`, "Parar todos")) return;
+  control(`/api/control/docker-project/${encodeURIComponent(project)}/${action}`, label);
+}
+
+function projectHeader(project, count, allow) {
+  const base = `/api/control/docker-project/${encodeURIComponent(project)}`;
+  const acting = busy.has(`${base}/start`) || busy.has(`${base}/stop`);
+  const button = (cls, text, action, enabled) => el("button", {
+    type: "button", class: `btn btn-small ${cls}`, disabled: !allow || acting || !enabled,
+    "aria-label": `${text} todos os containers de ${project}`, onclick: () => controlProject(project, action, count),
+  }, text);
+  return el("div", { class: "project-head" },
+    el("b", { class: "project-name", title: project }, project),
+    el("span", { class: "project-count" }, acting ? "aguarde…" : `${count.running} de ${count.total}`),
+    button("btn-on", "Ligar", "start", count.running < count.total),
+    button("btn-off", "Parar", "stop", count.running > 0));
+}
+
+function containerBox(c) {
+  return el("button", {
+    type: "button", class: "container-box", "data-state": c.state, "data-name": c.name,
+    title: `${c.name}\n${c.image}\n${c.status}`,
+    onclick: () => openPanel("container", c.name),
+  },
+  el("span", { class: "c-name" }, c.name),
+  el("span", { class: "c-sub" }, c.ports.length ? c.ports.join(", ") : c.status));
 }
 
 function renderDock(dock) {
@@ -292,7 +449,9 @@ function renderDock(dock) {
 
   $("#dock-worker").classList.toggle("away", dock.status !== "online");
 
-  const sig = JSON.stringify([dock.status, showStopped, list]);
+  const projects = [...new Set(all.map((c) => c.project).filter(Boolean))].sort();
+  const pending = [...busy].filter((p) => p.startsWith("/api/control/docker-project/"));
+  const sig = JSON.stringify([dock.status, dock.allow_control, showStopped, list, projects.map((p) => [p, projectCount(all, p)]), pending]);
   if (sig === lastContainersSig) return;
   lastContainersSig = sig;
 
@@ -306,22 +465,20 @@ function renderDock(dock) {
     box.append(el("p", { class: "dock-empty" }, "Docker Desktop está fechado. Abra-o para ver os containers."));
     return;
   }
-  if (!list.length) {
+  if (!list.length && !projects.length) {
     box.append(el("p", { class: "dock-empty" },
       all.length ? "Nenhum container rodando. Marque “mostrar parados” para ver os outros." : "Nenhum container encontrado."));
     return;
   }
-  for (const c of list) {
-    box.append(
-      el("button", {
-        type: "button", class: "container-box", "data-state": c.state, "data-name": c.name,
-        title: `${c.name}\n${c.image}\n${c.status}`,
-        onclick: () => openPanel("container", c.name),
-      },
-      el("span", { class: "c-name" }, c.name),
-      el("span", { class: "c-sub" }, c.ports.length ? c.ports.join(", ") : c.status)),
-    );
+  for (const project of projects) {
+    box.append(projectHeader(project, projectCount(all, project), !!dock.allow_control),
+      ...list.filter((c) => c.project === project).map(containerBox));
   }
+  const loose = list.filter((c) => !c.project);
+  if (loose.length && projects.length) {
+    box.append(el("div", { class: "project-head" }, el("b", { class: "project-name" }, "sem projeto")));
+  }
+  box.append(...loose.map(containerBox));
 }
 
 // ---------------- personagens ----------------
@@ -335,19 +492,36 @@ function slotPoint(slotName) {
   return { x: r.left - o.left, y: r.top - o.top };
 }
 
+const DESK_STEP = 62; // distância entre sessões na mesma mesa
+const STAND_OFFSETS = [0, -244, -40, -204]; // em pé: direita, esquerda e depois mais para dentro
+
 function placeAgents() {
   if (!snapshot) return;
-  const agents = snapshot.agents || {};
-  let copa = 0;
-  for (const name of AGENTS) {
-    const state = (agents[name] || {}).agent_state || "OFFLINE";
+  const list = people(snapshot.agents || {});
+  const idle = list.filter((p) => p.state === "IDLE");
+  const working = list.filter((p) => p.name === "claude_code" && p.state === "WORKING");
+  const waiting = list.filter((p) => p.name === "claude_code" && p.state === "WAITING_USER");
+  for (const person of list) {
+    const { key, name, state } = person;
     let slot = `desk-${name}`;
-    if (state === "WAITING_USER") slot = `stand-${name}`;
-    else if (state === "IDLE") slot = `copa-${copa++ % 4}`;
-    const p = slotPoint(slot);
+    let p;
+    if (state === "WAITING_USER") {
+      slot = `stand-${name}`;
+      p = slotPoint(slot);
+      if (p) p.x += STAND_OFFSETS[waiting.indexOf(person) % STAND_OFFSETS.length];
+    } else if (state === "IDLE") {
+      const i = idle.indexOf(person);
+      slot = "copa";
+      p = slotPoint(`copa-${Math.min(i, 3)}`);
+      const a = slotPoint("copa-0"), b = slotPoint("copa-3");
+      if (p && idle.length > 4) p = { x: a.x + ((b.x - a.x) * i) / (idle.length - 1), y: a.y };
+    } else {
+      p = slotPoint(slot);
+      if (p && name === "claude_code") p.x += (working.indexOf(person) - (working.length - 1) / 2) * DESK_STEP;
+    }
     if (!p) continue;
-    const agent = $(`.agent[data-agent="${name}"]`);
-    const prev = agentPos[name];
+    const agent = agentNode(key);
+    const prev = agentPos[key];
     const moved = prev && (Math.abs(prev.x - p.x) > 2 || Math.abs(prev.y - p.y) > 2);
     if (moved && prev.slot !== slot && state !== "OFFLINE") {
       agent.classList.add("walking");
@@ -358,7 +532,7 @@ function placeAgents() {
     agent.classList.toggle("at-desk", slot === "desk-claude_code" || slot === "desk-comfyui");
     agent.style.left = `${p.x}px`;
     agent.style.top = `${p.y}px`;
-    agentPos[name] = { ...p, slot };
+    agentPos[key] = { ...p, slot };
   }
 }
 
@@ -431,8 +605,12 @@ function renderAgentPanel(name, actions) {
   const rows = [["Estado", STATE_TEXT[a.agent_state] || a.agent_state], ["Status", a.status]];
   if (d.url) rows.push(["Endereço", d.url]);
   if (name === "claude_code") {
-    rows.push(["Projeto", d.project], ["Tarefa", d.current_task],
-      ["Última escrita", d.last_activity_s != null ? `há ${d.last_activity_s}s` : null]);
+    for (const s of d.sessions || []) {
+      rows.push([s.project, `${STATE_TEXT[s.agent_state] || s.agent_state}, última escrita ${ago(s.last_activity_s)}. ${taskText(s)}`]);
+    }
+    const more = (d.sessions_total || 0) - (d.sessions || []).length;
+    if (more > 0) rows.push(["Outras", `${more} sessões recentes`]);
+    if (!(d.sessions || []).length) rows.push(["Último projeto", d.project]);
   } else if (name === "ollama") {
     const models = (d.models || []).map((m) => `${m.name} (${fmtMB(m.vram_mb)})`).join(", ");
     rows.push(["Modelos na VRAM", online ? models || "nenhum" : null]);
@@ -522,7 +700,7 @@ async function openLogs(cname) {
 
 async function openGpuProcesses() {
   const body = el("div", {}, el("p", {}, "carregando…"));
-  openModal("Processos usando a GPU", body);
+  openModal("Monitor da GPU", historyBlock(), el("h4", {}, "Processos usando a GPU"), body);
   let data;
   try {
     data = await (await fetch("/api/gpu/processes")).json();

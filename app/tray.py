@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import queue
 import sys
 import threading
 import webbrowser
@@ -14,7 +15,7 @@ from typing import Any
 import httpx
 import uvicorn
 
-from app import autostart
+from app import autostart, claude_hook
 from app.config import PROJECT_ROOT, load_config
 
 log = logging.getLogger("office.tray")
@@ -125,20 +126,34 @@ def run_icon(panel: PanelServer, url: str, logs_dir: Path) -> None:
 
     stopping = threading.Event()
 
-    def toggle_autostart(icon: Any, _item: Any) -> None:
-        try:
-            autostart.disable() if autostart.is_enabled() else autostart.enable()
-        except Exception as exc:  # noqa: BLE001
-            log.exception("falha ao mudar o início com o Windows")
-            icon.notify(str(exc)[:200], TITLE)
+    notices: queue.Queue[dict[str, Any] | None] = queue.Queue()
+
+    def toggle(is_on: Any, turn_on: Any, turn_off: Any) -> Any:
+        def run(icon: Any, _item: Any) -> None:
+            try:
+                turn_off() if is_on() else turn_on()
+            except Exception as exc:  # noqa: BLE001
+                log.exception("falha ao mudar a opção")
+                icon.notify(str(exc)[:200], TITLE)
+        return run
 
     def quit_panel(icon: Any, _item: Any) -> None:
         stopping.set()
+        notices.put(None)
         icon.stop()
 
     def keep_updated(icon: Any) -> None:
         icon.visible = True
-        while not stopping.wait(TOOLTIP_SECONDS):
+        while not stopping.is_set():
+            try:
+                signal = notices.get(timeout=TOOLTIP_SECONDS)
+            except queue.Empty:
+                signal = None
+            if stopping.is_set():
+                return
+            if signal:
+                icon.notify(signal["message"] or "Claude Code precisa da sua permissão.",
+                            f"Claude Code esperando você: {signal['project']}"[:63])
             if not panel.thread.is_alive():
                 icon.notify("O painel parou. Veja logs/painel.log.", TITLE)
                 return
@@ -147,12 +162,20 @@ def run_icon(panel: PanelServer, url: str, logs_dir: Path) -> None:
     icon = pystray.Icon("escritorio-virtual", load_icon(), TITLE, menu=pystray.Menu(
         pystray.MenuItem("Abrir painel", lambda: webbrowser.open(url), default=True),
         pystray.MenuItem("Abrir pasta de logs", lambda: os.startfile(logs_dir)),
-        pystray.MenuItem("Iniciar com o Windows", toggle_autostart,
+        pystray.MenuItem("Iniciar com o Windows",
+                         toggle(autostart.is_enabled, autostart.enable, autostart.disable),
                          checked=lambda _item: autostart.is_enabled()),
+        pystray.MenuItem("Avisar quando o Claude Code esperar",
+                         toggle(claude_hook.is_installed, claude_hook.install, claude_hook.uninstall),
+                         checked=lambda _item: claude_hook.is_installed()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Sair (serviços continuam ligados)", quit_panel),
     ))
-    icon.run(setup=keep_updated)
+    claude_hook.SIGNALS.listeners.append(notices.put)
+    try:
+        icon.run(setup=keep_updated)
+    finally:
+        claude_hook.SIGNALS.listeners.remove(notices.put)
 
 
 def main(argv: list[str] | None = None) -> int:
