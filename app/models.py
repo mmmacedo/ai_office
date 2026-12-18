@@ -14,7 +14,7 @@ Exemplo de snapshot:
           "status": "ok",
           "gpus": [{"index": 0, "name": "NVIDIA GeForce RTX 4090",
                     "vram_total_mb": 24564, "vram_used_mb": 9120,
-                    "utilization_pct": 37}],
+                    "utilization_pct": 37, "temperature_c": 52}],
           "processes": [{"pid": 4321, "name": "ollama.exe", "vram_mb": 6100}]
         },
         "ram": {"total_mb": 65384, "used_mb": 21002, "percent": 32.1}
@@ -24,7 +24,13 @@ Exemplo de snapshot:
                         "agent_state": "WAITING_USER",
                         "detail": {"project": "office_ai", "last_activity_s": 3,
                                    "current_task": "Edit server.py",
-                                   "waiting_permission": true, "active": true},
+                                   "waiting_permission": true, "active": true,
+                                   "sessions_total": 1,
+                                   "sessions": [{"id": "0b1c", "project": "office_ai",
+                                                 "agent_state": "WAITING_USER",
+                                                 "last_activity_s": 3,
+                                                 "current_task": "Edit server.py",
+                                                 "waiting_permission": true, "active": true}]},
                         "error": null},
         "ollama": {"service": "ollama", "status": "online", "agent_state": "WORKING",
                    "detail": {"url": "http://127.0.0.1:11434", "port": 11434,
@@ -49,8 +55,10 @@ Exemplo de snapshot:
         "allow_control": true,
         "containers": [{"name": "open-webui", "image": "ghcr.io/open-webui/open-webui:main",
                         "state": "running", "status": "Up 2 hours",
-                        "ports": ["3000->8080/tcp"]}]
-      }
+                        "ports": ["3000->8080/tcp"], "project": "chat"}]
+      },
+      "modes": [{"id": "imagem", "label": "Modo imagem",
+                 "start": ["comfyui"], "active": false}]
     }
 """
 from __future__ import annotations
@@ -76,6 +84,9 @@ ServiceName = Literal["claude_code", "ollama", "llamacpp", "comfyui"]
 ControlResult = Literal[
     "started", "already_running", "stopped", "not_running",
     "unloaded", "freed", "restarted", "killed", "forbidden", "error",
+    "applied",    # modo de GPU aplicado
+    "busy",       # recusado: serviço no meio de um trabalho (?force=true confirma)
+    "low_vram",   # recusado: VRAM livre insuficiente (?force=true confirma)
 ]
 
 
@@ -85,6 +96,7 @@ class GpuInfo(TypedDict):
     vram_total_mb: int
     vram_used_mb: int
     utilization_pct: int | None
+    temperature_c: int | None
 
 
 class GpuProcess(TypedDict):
@@ -124,6 +136,7 @@ class ContainerInfo(TypedDict):
     state: str  # "running" | "exited" | "paused" | "restarting" | "created" | "dead"
     status: str  # texto humano, ex.: "Up 2 hours"
     ports: list[str]
+    project: str | None  # projeto do Docker Compose
 
 
 class DockerSnapshot(TypedDict):
@@ -132,12 +145,20 @@ class DockerSnapshot(TypedDict):
     containers: list[ContainerInfo]
 
 
+class ModeInfo(TypedDict):
+    id: str
+    label: str
+    start: list[str]
+    active: bool
+
+
 class Snapshot(TypedDict):
     type: Literal["snapshot"]
     timestamp: str  # ISO-8601 UTC
     hardware: HardwareSnapshot
     agents: dict[str, AgentSnapshot]
     docker: DockerSnapshot
+    modes: list[ModeInfo]
 
 
 class ControlResponse(TypedDict):

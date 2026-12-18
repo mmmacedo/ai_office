@@ -267,7 +267,7 @@ button { font: inherit; color: inherit; }
 .dock-count { font-size: 13px; }
 .containers {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;
-  max-height: 300px; overflow-y: auto; padding: 4px 6px 8px 2px;
+  max-height: 380px; overflow-y: auto; padding: 4px 6px 8px 2px;
 }
 .container-box {
   position: relative; min-height: 64px; text-align: left; cursor: pointer;
@@ -325,6 +325,57 @@ button { font: inherit; color: inherit; }
 @keyframes pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.25); } }
 @keyframes blink { 50% { opacity: .35; } }
 
+/* nome do projeto: só quando há mais de uma sessão do Claude Code */
+.nametag {
+  position: absolute; left: 50%; bottom: -15px; translate: -50% 0; max-width: 66px; z-index: 2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px;
+  font: 700 11px/1.4 var(--body); background: var(--paper); border: 2px solid var(--ink);
+}
+.agent[hidden] { display: none; }
+.agent:not(.at-desk) .nametag { bottom: -4px; }
+.wb-task.many { display: block; font: 600 12.5px/1.35 var(--body); }
+.wb-task.many span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* modos de GPU */
+.modes { display: flex; gap: 8px; margin-left: auto; }
+.mode {
+  cursor: pointer; font-weight: 700; padding: 5px 14px; background: var(--paper);
+  border: var(--line); border-radius: 6px; box-shadow: 3px 3px 0 rgba(0, 0, 0, .35);
+}
+.mode[aria-pressed="true"] { background: var(--btn-on); box-shadow: none; cursor: default; }
+.mode[aria-pressed="true"]::before { content: "✓ "; }
+.mode[disabled] { opacity: .55; cursor: progress; }
+
+/* doca: cabeçalho de projeto */
+.project-head {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 2px 8px;
+  background: var(--paper); border: 2px solid var(--ink);
+}
+.project-head .btn-small { padding: 1px 10px; box-shadow: none; border-width: 2px; }
+.project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-count { margin-right: auto; font-size: 13px; white-space: nowrap; }
+
+/* histórico da GPU */
+.h-block h4, #modal-body > h4 { margin: 12px 0 6px; font: 700 16px/1.2 var(--hand); }
+.history-wrap { position: relative; }
+.history { display: block; touch-action: pan-y; }
+.history text { fill: var(--ink); font: 12px var(--body); }
+.history .h-title { font-weight: 700; }
+.history .h-tick { font-size: 11px; opacity: .8; }
+.h-grid { stroke: rgba(0, 0, 0, .14); }
+.h-vram { --c: #2a6fb5; } .h-temp { --c: #b4531c; }
+.h-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.h-area { fill: var(--c); opacity: .1; }
+.h-dot { fill: var(--c); stroke: var(--paper); stroke-width: 2; }
+.h-on { fill: #a9c6e4; } .h-working { fill: #1d4f84; }
+.h-cursor { stroke: var(--ink); opacity: .5; }
+.h-tip {
+  position: absolute; top: 0; transform: translate(-50%, -4px); pointer-events: none; white-space: nowrap;
+  font-size: 12px; background: #fff; border: 2px solid var(--ink); padding: 3px 8px;
+}
+.h-events { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.h-table summary { cursor: pointer; margin-top: 10px; font-weight: 600; }
+
 /* ---------- painel, modal, toast ---------- */
 .panel {
   position: fixed; z-index: 20; right: 22px; top: 80px; width: 320px; max-width: calc(100vw - 24px);
@@ -356,7 +407,13 @@ dialog#modal {
   width: min(900px, 94vw); max-height: 86vh; overflow: auto; padding: 14px 16px;
   background: var(--paper); border: 4px solid var(--ink); border-radius: 8px; box-shadow: 8px 9px 0 rgba(0, 0, 0, .45);
 }
-dialog#modal::backdrop { background: rgba(60, 40, 20, .55); }
+dialog#confirm {
+  width: min(420px, 92vw); padding: 16px 18px; background: var(--paper);
+  border: 4px solid var(--ink); border-radius: 8px; box-shadow: 8px 9px 0 rgba(0, 0, 0, .45);
+}
+#confirm h3 { margin: 0 0 6px; font: 700 20px/1.2 var(--hand); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+dialog#confirm::backdrop, dialog#modal::backdrop { background: rgba(60, 40, 20, .55); }
 .modal-head { position: relative; }
 .logs {
   margin: 0; max-height: 66vh; overflow: auto; padding: 10px; background: #1d2433; color: #e6edf3;

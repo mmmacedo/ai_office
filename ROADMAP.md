@@ -79,3 +79,13 @@
 - [x] `run.bat` de duplo clique (chama o `run.ps1` com `-ExecutionPolicy Bypass`).
 - [x] Atalho na pasta Inicializar (`app/autostart.py`).
 - [x] Ícone na bandeja (`tray.pyw`, `pystray`).
+
+## Fase 6 — Além do previsto
+- [x] Modos de GPU com um clique (`app/control.py`) e aviso de VRAM insuficiente.
+- [x] Proteção ao desligar: confirma se ocupado e só encerra o processo da porta configurada.
+- [x] Aviso do Windows quando o Claude Code espera o usuário (`app/claude_hook.py`, `tools/claude_hook.py`).
+- [x] Um personagem por sessão do Claude Code.
+- [x] Liberação automática da VRAM do ComfyUI parado (`app/autofree.py`).
+- [x] Histórico da última hora (`app/history.py`, `static/history.js`).
+- [x] Containers agrupados por projeto do Compose.
+- [x] CI no GitHub Actions (Windows, Python 3.11 e 3.12).

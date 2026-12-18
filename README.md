@@ -31,7 +31,28 @@ O início com o Windows é um atalho na pasta Inicializar, sem precisar de admin
 
 - O interruptor na parede liga o serviço; com a luz acesa, abre os controles.
 
+### Modos da GPU
+Os botões no topo trocam o que ocupa a placa: **Modo imagem** desliga o llama.cpp e liga o ComfyUI; **Modo conversa** faz o inverso. Se algo estiver trabalhando, nada muda e o painel pergunta antes. Os modos ficam em `modes` no `config.json`.
+
+### Proteções
+- Desligar um serviço no meio de um trabalho pede confirmação (llama.cpp e ComfyUI; o Ollama não informa se está gerando).
+- Só é encerrado o processo da porta configurada. Outra cópia do mesmo programa em outra porta não é tocada.
+- Ligar algo que não cabe na VRAM livre pede confirmação (`vram_needed_mb`).
+
+### Claude Code: várias sessões e avisos
+Cada sessão dos últimos 30 minutos tem um personagem com o nome do projeto (até `max_sessions`). Sem o hook, "aguardando você" é uma dedução e pode errar em comandos longos.
+
+Para ter o sinal exato e uma notificação do Windows, marque **Avisar quando o Claude Code esperar** no menu da bandeja. Isso adiciona um hook `Notification` ao seu `~/.claude/settings.json`; desmarcar remove só ele. O aviso chega cerca de 6 segundos depois do pedido de permissão, e a notificação só aparece com o painel rodando pela bandeja. Pelo terminal: `.\.venv\Scripts\python.exe -m app.claude_hook on` (ou `off`, `status`).
+
+### Histórico da GPU
+Clique no monitor da Copa: VRAM, temperatura e serviços na última hora, com a lista do que mudou. Fica só em memória e recomeça quando o painel reinicia.
+
+### Containers por projeto
+Os containers são agrupados pelo projeto do Docker Compose, com botões para ligar ou parar todos de uma vez.
+
 ## Configurar um serviço (`config.json`)
+- `vram_needed_mb`: VRAM que o serviço costuma usar, para o aviso ao ligar. `null` desativa.
+- `auto_free_minutes` (ComfyUI): libera a VRAM após esse tempo parado. `0` desativa.
 - `start_command` aceita texto ou lista (use lista se houver espaços nos caminhos). `%VAR%` e `~` são expandidos.
 - `env` ajusta variáveis de ambiente do serviço; `null` remove. O ComfyUI usa `"SSLKEYLOGFILE": null` porque o Avast injeta essa variável e derruba o Python dele (`no OPENSSL_Applink`).
 - Se um serviço não subir, veja `logs/<servico>.log`.
@@ -40,6 +61,8 @@ O início com o Windows é um atalho na pasta Inicializar, sem precisar de admin
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+Os mesmos testes rodam no GitHub a cada pull request (`.github/workflows/tests.yml`).
 
 ## Documentos
 - [`CLAUDE.md`](CLAUDE.md): regras técnicas e endpoints (contexto do Claude Code).

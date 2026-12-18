@@ -82,6 +82,8 @@ async def collect_all(config: dict[str, Any], client: httpx.AsyncClient | None =
                        "allow_control": bool(svc("docker").get("allow_control_from_ui", False)),
                        "containers": []}
 
+    from app.control import modes_status  # tardio: control importa os coletores
+
     agents: dict[str, AgentSnapshot] = {}
     for name in AGENT_SERVICES:
         agents[name] = _agent(name, results[name]) if enabled(name) else _disabled(name)
@@ -92,4 +94,5 @@ async def collect_all(config: dict[str, Any], client: httpx.AsyncClient | None =
         "hardware": {"gpu": gpu_snap, "ram": ram},
         "agents": agents,
         "docker": docker_snap,
+        "modes": modes_status(config, agents),
     }

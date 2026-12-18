@@ -10,7 +10,7 @@ from app.collectors._util import NO_WINDOW
 from app.models import GpuInfo, GpuProcess, GpuSnapshot
 
 GPU_QUERY = [
-    "--query-gpu=index,name,memory.total,memory.used,utilization.gpu",
+    "--query-gpu=index,name,memory.total,memory.used,utilization.gpu,temperature.gpu",
     "--format=csv,noheader,nounits",
 ]
 PROC_QUERY = [
@@ -33,24 +33,25 @@ def _to_int(value: str) -> int | None:
 def parse_gpu_csv(text: str) -> list[GpuInfo]:
     """Converte a saída CSV de GPU_QUERY em lista de GpuInfo.
 
-    Ex.: "0, NVIDIA GeForce RTX 4090, 24564, 9120, 37"
+    Ex.: "0, NVIDIA GeForce RTX 4090, 24564, 9120, 37, 52"
     """
     gpus: list[GpuInfo] = []
     for line in text.splitlines():
         parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 5:
+        if len(parts) < 6:
             continue
-        # o nome pode conter vírgula: índice no início e 3 números no fim
+        # o nome pode conter vírgula: índice no início e 4 números no fim
         index = _to_int(parts[0])
         if index is None:
             continue
-        name = ", ".join(parts[1:-3])
+        name = ", ".join(parts[1:-4])
         gpus.append({
             "index": index,
             "name": name,
-            "vram_total_mb": _to_int(parts[-3]) or 0,
-            "vram_used_mb": _to_int(parts[-2]) or 0,
-            "utilization_pct": _to_int(parts[-1]),
+            "vram_total_mb": _to_int(parts[-4]) or 0,
+            "vram_used_mb": _to_int(parts[-3]) or 0,
+            "utilization_pct": _to_int(parts[-2]),
+            "temperature_c": _to_int(parts[-1]),
         })
     return gpus
 

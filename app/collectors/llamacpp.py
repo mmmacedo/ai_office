@@ -42,10 +42,9 @@ async def collect(cfg: dict[str, Any], client: httpx.AsyncClient) -> dict[str, A
         error = err_text(exc)
     # Fallback: processo existe mas HTTP não respondeu
     try:
-        from app.lifecycle import find_processes
+        from app.lifecycle import service_processes
 
-        procs = await asyncio.to_thread(find_processes, cfg.get("process_match") or [],
-                                        cfg.get("working_dir"))
+        procs = await asyncio.to_thread(service_processes, cfg)
         if procs:
             detail["health"] = "unknown"
             return {"status": "online", "detail": detail, "error": error}

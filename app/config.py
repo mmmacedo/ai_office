@@ -28,21 +28,41 @@ SERVER_DEFAULTS: dict[str, Any] = {
 }
 
 SERVICE_DEFAULTS: dict[str, dict[str, Any]] = {
-    "claude_code": {"enabled": True, "projects_dir": "~/.claude/projects", "idle_timeout_seconds": 15},
+    "claude_code": {"enabled": True, "projects_dir": "~/.claude/projects", "idle_timeout_seconds": 15,
+                    "max_sessions": 4},
     "ollama": {"enabled": True, "url": "http://127.0.0.1:11434", "unload_endpoint": "/api/generate",
                "start_command": None, "working_dir": None, "process_match": [],
-               "extra_stop_processes": []},
+               "extra_stop_processes": [], "vram_needed_mb": None},
     "llamacpp": {"enabled": True, "url": "http://127.0.0.1:8080", "start_command": None,
-                 "working_dir": None, "process_match": [], "extra_stop_processes": []},
+                 "working_dir": None, "process_match": [], "extra_stop_processes": [],
+                 "vram_needed_mb": None},
     "comfyui": {"enabled": True, "url": "http://127.0.0.1:8188", "free_endpoint": "/free",
                 "start_command": None, "working_dir": None, "process_match": [],
-                "extra_stop_processes": []},
+                "extra_stop_processes": [], "vram_needed_mb": None, "auto_free_minutes": 0},
     "docker": {"enabled": True, "monitor_all": True, "watched_containers": [],
                "allow_control_from_ui": False},
     "gpu": {"enabled": True, "nvidia_smi_path": "nvidia-smi", "allow_kill_from_ui": False},
 }
 
 PATH_KEYS = ("projects_dir", "working_dir")
+MODE_STEPS = {"start": ("ollama", "llamacpp", "comfyui"), "stop": ("ollama", "llamacpp", "comfyui"),
+              "unload": ("ollama", "comfyui")}
+
+
+def load_modes(raw: dict[str, Any], services: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Modos de GPU normalizados; serviços desconhecidos ou desabilitados são ignorados."""
+    modes: dict[str, dict[str, Any]] = {}
+    for mode_id, mode in raw.items():
+        steps: dict[str, Any] = {"label": str(mode.get("label") or mode_id)}
+        for step, allowed in MODE_STEPS.items():
+            wanted = mode.get(step) or []
+            for name in wanted:
+                if name not in allowed:
+                    log.warning("modo %s: %r não vale em %r", mode_id, name, step)
+            steps[step] = [n for n in wanted if n in allowed and services[n].get("enabled", True)]
+        if steps["start"]:
+            modes[str(mode_id)] = steps
+    return modes
 
 
 def expand_path(value: str | None) -> Path | None:
@@ -86,7 +106,8 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
                 svc[key] = [svc[key]]
         services[name] = svc
 
-    return {"server": server, "services": services, "config_path": Path(path)}
+    return {"server": server, "services": services,
+            "modes": load_modes(raw.get("modes") or {}, services), "config_path": Path(path)}
 
 
 def service_port(url: str) -> int | None:

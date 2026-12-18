@@ -99,15 +99,17 @@ def test_docker_api_and_cli_parse():
                 "Status": "Up 2 hours",
                 "Ports": [{"IP": "0.0.0.0", "PrivatePort": 8080, "PublicPort": 3000, "Type": "tcp"},
                           {"IP": "::", "PrivatePort": 8080, "PublicPort": 3000, "Type": "tcp"},
-                          {"PrivatePort": 9000, "Type": "tcp"}]}
+                          {"PrivatePort": 9000, "Type": "tcp"}],
+                "Labels": {"com.docker.compose.project": "chat"}}
     assert docker_svc.parse_api_container(api_item) == {
         "name": "open-webui", "image": "img", "state": "running", "status": "Up 2 hours",
-        "ports": ["3000->8080/tcp"]}
+        "ports": ["3000->8080/tcp"], "project": "chat"}
     line = ('{"Names":"open-webui","Image":"ghcr.io/open-webui/open-webui:main","State":"running",'
-            '"Status":"Up 2 hours","Ports":"0.0.0.0:3000->8080/tcp, :::3000->8080/tcp"}')
+            '"Status":"Up 2 hours","Ports":"0.0.0.0:3000->8080/tcp, :::3000->8080/tcp",'
+            '"Labels":"a=1,com.docker.compose.project=chat"}')
     assert docker_svc.parse_cli_ps(line + "\nnão json\n") == [{
         "name": "open-webui", "image": "ghcr.io/open-webui/open-webui:main", "state": "running",
-        "status": "Up 2 hours", "ports": ["3000->8080/tcp"]}]
+        "status": "Up 2 hours", "ports": ["3000->8080/tcp"], "project": "chat"}]
 
 
 async def test_docker_offline_when_sdk_and_cli_fail(monkeypatch):
