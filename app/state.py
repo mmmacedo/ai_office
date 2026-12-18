@@ -18,9 +18,24 @@ from app.models import AgentState
 
 
 def map_to_agent_state(service: str, status: str, detail: dict[str, Any]) -> AgentState:
-    """Retorna o AgentState para um serviço.
-
-    TODO (Fase 1): implementar as regras do docstring do módulo. Nunca lançar exceção:
-    em caso de dado inesperado, retornar IDLE se online, OFFLINE caso contrário.
-    """
-    raise NotImplementedError
+    """Retorna o AgentState para um serviço. Nunca lança exceção."""
+    if status != "online":
+        return AgentState.OFFLINE
+    try:
+        detail = detail or {}
+        if service == "claude_code":
+            if detail.get("waiting_permission"):
+                return AgentState.WAITING_USER
+            return AgentState.WORKING if detail.get("active") else AgentState.IDLE
+        if service == "ollama":
+            return AgentState.WORKING if detail.get("models") else AgentState.IDLE
+        if service == "llamacpp":
+            busy = detail.get("slots_busy")
+            return AgentState.WORKING if isinstance(busy, int) and busy > 0 else AgentState.IDLE
+        if service == "comfyui":
+            running = int(detail.get("queue_running") or 0)
+            pending = int(detail.get("queue_pending") or 0)
+            return AgentState.WORKING if running + pending > 0 else AgentState.IDLE
+    except Exception:  # noqa: BLE001 - dado inesperado nunca derruba o painel
+        pass
+    return AgentState.IDLE

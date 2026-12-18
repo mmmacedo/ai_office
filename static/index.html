@@ -7,24 +7,114 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <!-- TODO (Fase 3): HUD superior (conexão WS, horário do último snapshot) -->
-  <header id="hud"><span id="ws-status">desconectado</span></header>
+  <header id="hud">
+    <h1>Escritório dos agentes</h1>
+    <span id="ws-status" class="ws-pill" data-state="off" role="status">desconectado</span>
+    <span id="last-update" class="hud-time"></span>
+  </header>
 
   <!-- Planta do escritório: 5 zonas (ver ARCHITECTURE.md §2) -->
   <main id="office">
-    <section class="room" id="room-war" data-service="claude_code"><h2>Sala de Guerra</h2></section>
-    <section class="room" id="room-studio" data-service="comfyui"><h2>Estúdio de Arte</h2></section>
-    <section class="room" id="room-servers"><h2>Sala dos Servidores</h2>
-      <div class="rack" data-service="ollama">Ollama</div>
-      <div class="rack" data-service="llamacpp">llama.cpp</div>
+    <section class="room" id="room-war" data-service="claude_code" data-room="claude_code" tabindex="0"
+             aria-label="Sala de Guerra: Claude Code">
+      <h2 class="room-title">Sala de Guerra</h2>
+      <div class="whiteboard"><p class="wb-label">tarefa atual</p><p id="war-task" class="wb-task">—</p></div>
+      <div class="desk desk-war">
+        <span class="screen"></span><span class="screen"></span><span class="screen"></span>
+      </div>
+      <span class="slot" data-slot="desk-claude_code"></span>
+      <span class="slot" data-slot="stand-claude_code"></span>
+      <p class="room-meta" id="meta-claude_code"></p>
+      <div class="offline-sign">fora do ar</div>
     </section>
-    <section class="room" id="room-dock"><h2>Doca de Containers</h2><div id="containers"></div></section>
-    <section class="room" id="room-break"><h2>Copa</h2><div id="wall-monitor"></div></section>
+
+    <section class="room" id="room-studio" data-service="comfyui" data-room="comfyui" tabindex="0"
+             aria-label="Estúdio de Arte: ComfyUI">
+      <h2 class="room-title">Estúdio de Arte</h2>
+      <div class="easel">
+        <button type="button" class="canvas" id="comfy-canvas" disabled aria-label="Ver o último render do ComfyUI"><span id="comfy-thumb" class="thumb"></span></button>
+        <div class="progress" id="comfy-progress-bar" role="progressbar" aria-label="Progresso do workflow"><span id="comfy-progress"></span></div>
+        <span id="comfy-steps" class="steps"></span>
+      </div>
+      <button type="button" class="switch" data-switch="comfyui" aria-label="Interruptor"><span class="lever"></span></button>
+      <div class="desk desk-studio"></div>
+      <span class="slot" data-slot="desk-comfyui"></span>
+      <span class="slot" data-slot="stand-comfyui"></span>
+      <p class="room-meta" id="meta-comfyui"></p>
+      <div class="offline-sign">fora do ar</div>
+    </section>
+
+    <section class="room" id="room-servers" aria-label="Sala dos Servidores">
+      <h2 class="room-title">Sala dos Servidores</h2>
+      <div class="racks">
+        <div class="rack-wrap" data-service="ollama" data-room="ollama" tabindex="0" aria-label="Rack Ollama">
+          <div class="rack"><span class="led"></span><span class="led"></span><span class="led"></span><span class="led"></span></div>
+          <button type="button" class="switch" data-switch="ollama" aria-label="Interruptor"><span class="lever"></span></button>
+          <span class="rack-tag" id="tag-ollama">Ollama</span>
+          <span class="slot" data-slot="desk-ollama"></span>
+          <span class="slot" data-slot="stand-ollama"></span>
+        </div>
+        <div class="rack-wrap" data-service="llamacpp" data-room="llamacpp" tabindex="0" aria-label="Rack llama.cpp">
+          <div class="rack"><span class="led"></span><span class="led"></span><span class="led"></span><span class="led"></span></div>
+          <button type="button" class="switch" data-switch="llamacpp" aria-label="Interruptor"><span class="lever"></span></button>
+          <span class="rack-tag" id="tag-llamacpp">llama.cpp</span>
+          <span class="slot" data-slot="desk-llamacpp"></span>
+          <span class="slot" data-slot="stand-llamacpp"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="room" id="room-dock" aria-label="Doca de Containers: Docker">
+      <h2 class="room-title">Doca de Containers</h2>
+      <div class="dock-tools">
+        <label class="toggle"><input type="checkbox" id="show-stopped"> mostrar parados</label>
+        <span id="dock-count" class="dock-count"></span>
+      </div>
+      <div id="containers" class="containers"></div>
+      <img id="dock-worker" class="dock-worker" src="/static/assets/agent_docker.png" alt="">
+    </section>
+
+    <section class="room" id="room-break" aria-label="Copa">
+      <h2 class="room-title">Copa</h2>
+      <button type="button" id="wall-monitor" class="wall-monitor" aria-label="Monitor de hardware: abrir processos da GPU">
+        <span class="bar-row"><span class="bar-name">VRAM</span><span class="bar"><span id="bar-vram" class="fill fill-vram"></span></span><span id="txt-vram" class="bar-txt">—</span></span>
+        <span class="bar-row"><span class="bar-name">RAM</span><span class="bar"><span id="bar-ram" class="fill fill-ram"></span></span><span id="txt-ram" class="bar-txt">—</span></span>
+        <span id="gpu-name" class="gpu-name"></span>
+      </button>
+      <div class="coffee"></div>
+      <div class="couch">
+        <span class="slot" data-slot="copa-0"></span>
+        <span class="slot" data-slot="copa-1"></span>
+        <span class="slot" data-slot="copa-2"></span>
+        <span class="slot" data-slot="copa-3"></span>
+      </div>
+    </section>
+
+    <!-- personagens (posicionados por app.js sobre os slots) -->
+    <div id="agents" aria-hidden="true">
+      <div class="agent" data-agent="claude_code"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_claude.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="comfyui"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_comfy.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="ollama"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_ollama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+      <div class="agent" data-agent="llamacpp"><span class="bubble"></span><img class="sprite" src="/static/assets/agent_llama.png" alt=""><img class="mug" src="/static/assets/mug.png" alt=""></div>
+    </div>
   </main>
 
-  <!-- TODO (Fase 3): painel contextual (Ligar / Limpar VRAM / Desligar) e modais (logs Docker, PIDs GPU) -->
-  <div id="control-panel" hidden></div>
-  <dialog id="modal"></dialog>
+  <aside id="control-panel" class="panel" hidden aria-live="polite">
+    <button type="button" class="panel-close" aria-label="Fechar painel">×</button>
+    <h3 id="panel-title"></h3>
+    <dl id="panel-info"></dl>
+    <div id="panel-actions" class="panel-actions"></div>
+  </aside>
+
+  <dialog id="modal">
+    <form method="dialog" class="modal-head">
+      <h3 id="modal-title"></h3>
+      <button class="panel-close" aria-label="Fechar">×</button>
+    </form>
+    <div id="modal-body"></div>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
 </body>
