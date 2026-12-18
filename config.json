@@ -11,7 +11,9 @@
     "claude_code": {
       "enabled": true,
       "projects_dir": "~/.claude/projects",
-      "idle_timeout_seconds": 15
+      "idle_timeout_seconds": 15,
+      "waiting_after_seconds": 3,
+      "offline_after_seconds": 1800
     },
     "ollama": {
       "enabled": true,

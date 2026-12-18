@@ -1,6 +1,9 @@
 """Coletor da GPU via nvidia-smi (Windows: vem no PATH com o driver NVIDIA)."""
 from __future__ import annotations
 
+import asyncio
+import ntpath
+import shutil
 from typing import Any
 
 from app.models import GpuInfo, GpuProcess, GpuSnapshot
@@ -13,31 +16,95 @@ PROC_QUERY = [
     "--query-compute-apps=pid,process_name,used_memory",
     "--format=csv,noheader,nounits",
 ]
+SMI_TIMEOUT_SECONDS = 3.0
+
+
+def _to_int(value: str) -> int | None:
+    value = value.strip()
+    if not value or value.startswith("[") or value.upper() in ("N/A", "NA"):
+        return None
+    try:
+        return int(float(value))
+    except ValueError:
+        return None
 
 
 def parse_gpu_csv(text: str) -> list[GpuInfo]:
     """Converte a saída CSV de GPU_QUERY em lista de GpuInfo.
 
     Ex.: "0, NVIDIA GeForce RTX 4090, 24564, 9120, 37"
-    TODO (Fase 1): split por linha e por ", "; tratar "[N/A]" como None.
     """
-    raise NotImplementedError
+    gpus: list[GpuInfo] = []
+    for line in text.splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 5:
+            continue
+        # o nome pode conter vírgula: índice no início e 3 números no fim
+        index = _to_int(parts[0])
+        if index is None:
+            continue
+        name = ", ".join(parts[1:-3])
+        gpus.append({
+            "index": index,
+            "name": name,
+            "vram_total_mb": _to_int(parts[-3]) or 0,
+            "vram_used_mb": _to_int(parts[-2]) or 0,
+            "utilization_pct": _to_int(parts[-1]),
+        })
+    return gpus
 
 
 def parse_processes_csv(text: str) -> list[GpuProcess]:
     """Converte a saída CSV de PROC_QUERY em lista de GpuProcess.
 
-    Obs. Windows: com driver WDDM, `used_memory` costuma vir "[N/A]" -> vram_mb=None,
-    e process_name vem como caminho completo (usar só o basename).
-    Obs. 2: processos gráficos não aparecem em compute-apps; isso é esperado.
-    TODO (Fase 1).
+    Windows/WDDM: `used_memory` costuma vir "[N/A]" -> vram_mb=None; process_name é
+    caminho completo (usa-se só o basename).
     """
-    raise NotImplementedError
+    procs: list[GpuProcess] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        head, sep, rest = line.partition(",")
+        pid = _to_int(head)
+        if not sep or pid is None:
+            continue
+        name_part, _, mem = rest.rpartition(",")
+        if not name_part:  # só dois campos
+            name_part, mem = rest, ""
+        name = ntpath.basename(name_part.strip()) or name_part.strip()
+        procs.append({"pid": pid, "name": name, "vram_mb": _to_int(mem)})
+    return procs
+
+
+async def _run_smi(exe: str, args: list[str]) -> tuple[int, str, str]:
+    proc = await asyncio.create_subprocess_exec(
+        exe, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=SMI_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise
+    return proc.returncode or 0, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
 async def collect(gpu_cfg: dict[str, Any]) -> GpuSnapshot:
-    """Executa nvidia-smi (asyncio.create_subprocess_exec) e retorna GpuSnapshot.
-
-    TODO (Fase 1): FileNotFoundError -> status "unavailable"; código != 0 -> "error".
-    """
-    raise NotImplementedError
+    """Executa nvidia-smi e retorna GpuSnapshot. Ausente -> "unavailable"; erro -> "error"."""
+    empty: GpuSnapshot = {"status": "unavailable", "gpus": [], "processes": []}
+    if not gpu_cfg.get("enabled", True):
+        return empty
+    exe = gpu_cfg.get("nvidia_smi_path") or "nvidia-smi"
+    resolved = shutil.which(exe) or exe
+    try:
+        (rc1, out1, _), (rc2, out2, _) = await asyncio.gather(
+            _run_smi(resolved, GPU_QUERY), _run_smi(resolved, PROC_QUERY))
+    except (FileNotFoundError, NotADirectoryError, PermissionError):
+        return empty
+    except Exception:  # noqa: BLE001
+        return {"status": "error", "gpus": [], "processes": []}
+    if rc1 != 0:
+        return {"status": "error", "gpus": [], "processes": []}
+    return {
+        "status": "ok",
+        "gpus": parse_gpu_csv(out1),
+        "processes": parse_processes_csv(out2) if rc2 == 0 else [],
+    }
