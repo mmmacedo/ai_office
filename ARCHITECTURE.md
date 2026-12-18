@@ -87,11 +87,14 @@ office_ai/
 ├── pytest.ini
 ├── run.ps1                   # Atalho de execução no Windows
 ├── server.py                 # FastAPI: rotas, /ws e polling loop
+├── tray.pyw                  # Painel sem console, com ícone na bandeja
 ├── app/
 │   ├── config.py             # load_config + expansão de caminhos
 │   ├── models.py             # AgentState + contrato do Snapshot (TypedDicts)
 │   ├── state.py              # status bruto -> AgentState
 │   ├── lifecycle.py          # start/stop/unload/free/kill (Windows-first)
+│   ├── tray.py               # Servidor em thread + ícone (pystray)
+│   ├── autostart.py          # Atalho na pasta Inicializar
 │   └── collectors/           # gpu, system, ollama, llamacpp, comfyui, docker_svc, claude_code
 ├── tests/                    # pytest + fixtures (sem dependência de GPU/Docker)
 ├── logs/                     # Logs dos processos iniciados pela UI (ignorado no git)

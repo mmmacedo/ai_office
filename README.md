@@ -2,7 +2,7 @@
 
 Painel local (FastAPI + HTML/JS) em forma de escritório 2D em recorte de papel para monitorar e controlar Claude Code, Ollama, llama.cpp, ComfyUI e containers Docker, com a VRAM da GPU em tempo real.
 
-> **Status:** Fases 1–5 implementadas; faltam só itens opcionais. Ver [`ROADMAP.md`](ROADMAP.md).
+> **Status:** Fases 1–5 implementadas. Ver [`ROADMAP.md`](ROADMAP.md).
 
 ## Rodar (Windows)
 ```powershell
@@ -13,6 +13,14 @@ cd office_ai
 ```
 O navegador abre sozinho em `http://<server.host>:<server.port>` (padrão http://127.0.0.1:8765).
 Se a porta estiver ocupada, troque `server.port` no `config.json`.
+
+### Ícone na bandeja
+```powershell
+.\run.ps1 -Tray
+```
+Roda sem janela, com ícone perto do relógio. Clique abre o painel; passe o mouse para ver a VRAM. Botão direito: abrir logs, **Iniciar com o Windows** e sair (os serviços ligados continuam rodando).
+
+O início com o Windows é um atalho na pasta Inicializar, sem precisar de administrador. Pelo terminal: `.\.venv\Scripts\python.exe -m app.autostart on` (ou `off`, `status`). Se mover a pasta do projeto, desligue e ligue de novo. Erros do painel ficam em `logs/painel.log`.
 
 ## Como usar
 - Clique numa sala ou rack para abrir o painel: **Ligar** (verde), **Limpar VRAM / Descarregar** (amarelo), **Desligar** (vermelho).

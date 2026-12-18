@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any
 
-from app.collectors._util import err_text
+from app.collectors._util import NO_WINDOW, err_text
 from app.models import ContainerInfo, DockerSnapshot
 
 CONTROL_ACTIONS = ("start", "stop", "restart")
@@ -102,7 +102,8 @@ def parse_cli_ps(text: str) -> list[ContainerInfo]:
 
 async def _run_cli(*args: str, timeout: float = CLI_TIMEOUT_SECONDS) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
-        "docker", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        "docker", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        creationflags=NO_WINDOW)
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:

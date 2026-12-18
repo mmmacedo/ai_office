@@ -6,6 +6,7 @@ import ntpath
 import shutil
 from typing import Any
 
+from app.collectors._util import NO_WINDOW
 from app.models import GpuInfo, GpuProcess, GpuSnapshot
 
 GPU_QUERY = [
@@ -78,7 +79,8 @@ def parse_processes_csv(text: str) -> list[GpuProcess]:
 
 async def _run_smi(exe: str, args: list[str]) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
-        exe, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        exe, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        creationflags=NO_WINDOW)
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=SMI_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:

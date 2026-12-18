@@ -77,5 +77,5 @@
 ## Fase 5 — Conveniência no Windows (opcional)
 - [x] `run.ps1` completo (cria a venv, sobe o server e abre o navegador).
 - [x] `run.bat` de duplo clique (chama o `run.ps1` com `-ExecutionPolicy Bypass`).
-- [ ] Atalho na pasta Inicializar (`shell:startup`) ou Tarefa Agendada no logon.
-- [ ] Ícone na bandeja (opcional, `pystray`).
+- [x] Atalho na pasta Inicializar (`app/autostart.py`).
+- [x] Ícone na bandeja (`tray.pyw`, `pystray`).
