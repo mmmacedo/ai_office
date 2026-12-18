@@ -59,7 +59,7 @@ O monitor da Copa lista primeiro os processos dos seus serviços. Os do Windows 
 Clique no monitor da Copa: VRAM, temperatura e serviços na última hora, com a lista do que mudou. Fica só em memória e recomeça quando o painel reinicia.
 
 ### Containers por projeto
-Os containers são agrupados pelo projeto do Docker Compose, com botões para ligar ou parar todos de uma vez.
+Os containers são agrupados pelo projeto do Docker Compose, com botões para ligar ou parar todos de uma vez. Projetos com tudo parado só aparecem com **mostrar parados** marcado.
 
 ## Configurar um serviço (`config.json`)
 - `vram_needed_mb`: VRAM que o serviço costuma usar, para o aviso ao ligar. `null` desativa.
