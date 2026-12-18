@@ -24,6 +24,7 @@ SERVER_DEFAULTS: dict[str, Any] = {
     "logs_dir": "logs",
     "http_timeout_seconds": 1.0,
     "stop_grace_seconds": 5,
+    "allowed_hosts": [],
 }
 
 SERVICE_DEFAULTS: dict[str, dict[str, Any]] = {

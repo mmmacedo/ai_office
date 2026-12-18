@@ -21,10 +21,10 @@ Cada sala possui um **Painel de Controle Contextual** ao clicar nos móveis/inte
 ### B. Estúdio de Arte (ComfyUI)
 - **Visual:** Cavalete digital, tablet e bancada de renderização.
 - **Indicadores:** Porta configurada, barra de progresso do workflow e miniatura do último render na parede.
-  - Miniatura: `GET {url}/api/jobs?status=completed&limit=1` (`preview_output`), com fallback `GET {url}/history?max_items=1`. Clique na tela do cavalete abre o render grande.
+  - Miniatura: `GET {url}/api/jobs?status=completed&limit=1` (`preview_output`), com fallback `GET {url}/history?max_items=1`. Clique na tela do cavalete abre o render grande. O navegador busca a imagem em `GET /api/comfyui/last-output`, porque o ComfyUI recusa pedidos de outro site.
   - Progresso por passo: WebSocket `{url}/ws` do ComfyUI (`app/collectors/comfyui_ws.py`). O ComfyUI só envia `progress` ao cliente que enviou o prompt; quando o prompt veio de outro cliente (a UI do ComfyUI, por exemplo), o painel mostra uma barra listrada indeterminada enquanto a fila roda.
 - **Controles Clicáveis (Interruptor & Bancada):**
-  - **[Ligar Estúdio]:** Inicia o servidor do ComfyUI na porta configurada (`start`).
+  - **[Ligar Estúdio]:** Inicia o servidor do ComfyUI na porta configurada (`start`). O interruptor da sala faz o mesmo; com a luz acesa, ele abre o painel.
   - **[Limpar Cache GPU]:** Mantém o ComfyUI aberto, mas descarrega checkpoints/LoRAs da VRAM (`free`).
   - **[Desligar Estúdio]:** Encerra completamente o processo do ComfyUI (`stop`).
 
@@ -67,6 +67,8 @@ Fonte da verdade: `app/models.py` (exemplo completo no docstring). Resumo:
              "containers": [{"name": "open-webui", "image": "...", "state": "running", "status": "Up 2 hours", "ports": ["3000->8080/tcp"]}]}
 }
 ```
+**Segurança (`app/security.py`):** HTTP e `/ws` só aceitam `Host` local (ou em `server.allowed_hosts`) e, se houver `Origin`, a do próprio painel. Assim outro site aberto no navegador não consegue controlar os serviços.
+
 Rotas de controle respondem `{"ok": bool, "result": "...", "detail": "..."}`.
 
 ---

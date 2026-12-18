@@ -21,6 +21,13 @@ Se a porta estiver ocupada, troque `server.port` no `config.json`.
 - Personagens: na mesa = trabalhando; em pé com `!` = Claude Code aguardando permissão; no sofá da Copa = serviço de pé com VRAM livre; sumido e sala apagada = fora do ar.
 - Controle do Docker e kill de PID podem ser desligados no `config.json` (`allow_control_from_ui`, `allow_kill_from_ui`).
 
+- O interruptor na parede liga o serviço; com a luz acesa, abre os controles.
+
+## Configurar um serviço (`config.json`)
+- `start_command` aceita texto ou lista (use lista se houver espaços nos caminhos). `%VAR%` e `~` são expandidos.
+- `env` ajusta variáveis de ambiente do serviço; `null` remove. O ComfyUI usa `"SSLKEYLOGFILE": null` porque o Avast injeta essa variável e derruba o Python dele (`no OPENSSL_Applink`).
+- Se um serviço não subir, veja `logs/<servico>.log`.
+
 ## Testes
 ```powershell
 .\.venv\Scripts\python.exe -m pytest

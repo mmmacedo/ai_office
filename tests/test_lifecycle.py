@@ -20,9 +20,10 @@ def test_split_command_windows_quotes(monkeypatch):
     assert args == ["C:/Program Files/x/llama-server.exe", "-m", "C:/m.gguf", "--port", "8080"]
 
 
-def test_split_command_expands_executable(monkeypatch):
+def test_split_command_expands_all_arguments(monkeypatch):
     monkeypatch.setenv("OFFICE_BIN", "/opt/bin")
-    assert lc.split_command(["$OFFICE_BIN/tool", "$NAO"])[0] == "/opt/bin/tool"
+    args = lc.split_command(["$OFFICE_BIN/tool", "--dir", "$OFFICE_BIN/com espaco", "--x=1"])
+    assert args == ["/opt/bin/tool", "--dir", "/opt/bin/com espaco", "--x=1"]
 
 
 # ---------- process matching ----------
@@ -283,3 +284,23 @@ def test_kill_pid_already_gone(monkeypatch):
 
     monkeypatch.setattr(lc.psutil, "Process", gone)
     assert lc.kill_gpu_process(5, {5})["result"] == "not_running"
+
+
+# ---------- ambiente do serviço ----------
+
+async def test_start_applies_env_overrides(monkeypatch, fake_popen, tmp_path):
+    async def running(cfg):
+        return None
+
+    monkeypatch.setattr(lc, "running_reason", running)
+    monkeypatch.setenv("SSLKEYLOGFILE", "x")
+    monkeypatch.setenv("OFFICE_KEEP", "1")
+    await lc.start_service("svc", {"start_command": ["tool"],
+                                   "env": {"SSLKEYLOGFILE": None, "OFFICE_NEW": 2}}, tmp_path)
+    env = fake_popen.calls[0][1]["env"]
+    assert "SSLKEYLOGFILE" not in env
+    assert env["OFFICE_KEEP"] == "1" and env["OFFICE_NEW"] == "2"
+
+
+def test_build_env_inherits_when_unset():
+    assert lc.build_env(None) is None

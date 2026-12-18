@@ -46,9 +46,17 @@ def split_command(command: str | list[str]) -> list[str]:
         args = shlex.split(str(command), posix=not IS_WINDOWS)
         if IS_WINDOWS:
             args = [a[1:-1] if len(a) >= 2 and a[0] == a[-1] and a[0] in "\"'" else a for a in args]
-    if args:
-        args[0] = os.path.expanduser(os.path.expandvars(args[0]))
-    return args
+    return [os.path.expanduser(os.path.expandvars(a)) for a in args]
+
+
+def build_env(overrides: dict[str, Any] | None) -> dict[str, str] | None:
+    """Ambiente do serviço: herda o do painel e aplica `env` do config (null remove a variável)."""
+    if not overrides:
+        return None
+    removed = {k.upper() for k in overrides}
+    env = {k: v for k, v in os.environ.items() if k.upper() not in removed}
+    env.update({k: os.path.expandvars(str(v)) for k, v in overrides.items() if v is not None})
+    return env
 
 
 def _norm(text: str) -> str:
@@ -165,6 +173,7 @@ async def start_service(name: str, service_cfg: dict[str, Any], logs_dir: Path) 
         log_path = logs_dir / f"{name}.log"
         kwargs: dict[str, Any] = {
             "cwd": str(working_dir) if working_dir else None,
+            "env": build_env(service_cfg.get("env")),
             "stdin": subprocess.DEVNULL,
             "stderr": subprocess.STDOUT,
             "close_fds": True,

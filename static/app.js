@@ -33,6 +33,8 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 let snapshot = null;
 let panel = null; // {kind: "agent"|"container", key}
+const STARTING_TIMEOUT_MS = 180000; // serviço iniciado que ainda não respondeu
+const starting = {}; // serviço -> instante em que o painel o iniciou
 const busy = new Set(); // ações em andamento (desabilitam botões)
 const agentPos = {};
 let lastContainersSig = "";
@@ -81,6 +83,8 @@ async function control(path, label) {
     } catch {
       body = { ok: false, result: "error", detail: `HTTP ${res.status}` };
     }
+    const start = path.match(/^\/api\/control\/(\w+)\/start$/);
+    if (start && body.result === "started") starting[start[1]] = Date.now();
     const title = RESULT_TEXT[body.result] || body.result;
     toast(`${label}: ${title}${body.detail ? ` — ${body.detail}` : ""}`, body.ok);
     return body;
@@ -143,6 +147,38 @@ function render(snap) {
   refreshPanel();
 }
 
+function isStarting(name) {
+  return starting[name] != null && Date.now() - starting[name] < STARTING_TIMEOUT_MS;
+}
+
+function renderSwitch(name, a) {
+  const online = a.status === "online";
+  if (online) delete starting[name];
+  const sw = $(`[data-switch="${name}"]`);
+  if (!sw) return;
+  const waiting = !online && (isStarting(name) || busy.has(`/api/control/${name}/start`));
+  sw.classList.toggle("starting", waiting);
+  sw.disabled = a.status === "disabled" || waiting;
+  const label = waiting ? `${NAMES[name]} está ligando`
+    : online ? `${NAMES[name]} ligado: abrir controles` : `Ligar ${NAMES[name]}`;
+  sw.title = label;
+  sw.setAttribute("aria-label", label);
+}
+
+// Apagado: liga o serviço. Aceso: abre o painel (desligar exige o botão vermelho).
+async function flipSwitch(name) {
+  const a = ((snapshot || {}).agents || {})[name];
+  if (!a) return;
+  if (a.status === "online") {
+    openPanel("agent", name);
+    return;
+  }
+  const request = control(`/api/control/${name}/start`, `Ligar ${NAMES[name]}`);
+  renderSwitch(name, a);
+  await request;
+  renderRooms(snapshot.agents || {});
+}
+
 function renderRooms(agents) {
   for (const name of AGENTS) {
     const a = agents[name] || { status: "offline", agent_state: "OFFLINE", detail: {} };
@@ -152,6 +188,7 @@ function renderRooms(agents) {
       room.classList.add(`state-${a.agent_state}`);
       room.classList.toggle("lights-off", a.agent_state === "OFFLINE");
     }
+    renderSwitch(name, a);
     const agent = $(`.agent[data-agent="${name}"]`);
     agent.classList.remove("state-WORKING", "state-WAITING_USER", "state-IDLE", "state-OFFLINE");
     agent.classList.add(`state-${a.agent_state}`);
@@ -161,7 +198,8 @@ function renderRooms(agents) {
     const d = a.detail || {};
     if (meta) {
       const port = d.port ? ` · porta ${d.port}` : "";
-      meta.textContent = a.status === "disabled" ? "desabilitado" : `${STATE_TEXT[a.agent_state]}${port}`;
+      meta.textContent = a.status === "disabled" ? "desabilitado"
+        : `${isStarting(name) ? "ligando…" : STATE_TEXT[a.agent_state]}${port}`;
     }
     const tag = $(`#tag-${name}`);
     if (tag) tag.textContent = `${NAMES[name]}${d.port ? ` :${d.port}` : ""}`;
@@ -178,10 +216,12 @@ function renderRooms(agents) {
 let lastThumbUrl = null;
 
 function mediaNode(out, cls) {
+  // via painel: o ComfyUI recusa imagens pedidas de outro site (localhost x 127.0.0.1)
+  const src = `/api/comfyui/last-output?v=${encodeURIComponent(`${out.prompt_id}/${out.filename}`)}`;
   if (out.kind === "video") {
-    return el("video", { src: out.url, class: cls, muted: true, autoplay: true, loop: true, playsinline: true });
+    return el("video", { src, class: cls, muted: true, autoplay: true, loop: true, playsinline: true });
   }
-  return el("img", { src: out.url, class: cls, alt: `Último render: ${out.filename}` });
+  return el("img", { src, class: cls, alt: `Último render: ${out.filename}` });
 }
 
 function renderStudio(a) {
@@ -542,6 +582,13 @@ function bindEvents() {
         open(ev);
       }
     });
+  }
+  for (const sw of $$("[data-switch]")) {
+    sw.addEventListener("click", (ev) => {
+      ev.stopPropagation(); // não abrir o painel da sala
+      flipSwitch(sw.dataset.switch);
+    });
+    sw.addEventListener("keydown", (ev) => ev.stopPropagation());
   }
   $("#control-panel .panel-close").addEventListener("click", closePanel);
   $("#wall-monitor").addEventListener("click", openGpuProcesses);

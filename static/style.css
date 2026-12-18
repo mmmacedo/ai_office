@@ -108,13 +108,21 @@ button { font: inherit; color: inherit; }
 }
 
 /* luz apagada (OFFLINE) */
-.room.lights-off, .rack-wrap.lights-off { filter: brightness(.45) saturate(.5); }
+/* sombra por cima dos móveis; placa, interruptor e textos ficam acima dela (z-index 3) */
+.rack-wrap { isolation: isolate; }
+.room[data-room]::before, .rack-wrap::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: rgba(8, 8, 24, .66); border-radius: 6px; opacity: 0; transition: opacity .5s;
+}
+.room.lights-off::before, .rack-wrap.lights-off::before { opacity: 1; }
+.room-meta, .rack-tag { z-index: 3; }
+.rack-tag { position: relative; }
 .offline-sign {
   display: none; position: absolute; right: 14px; top: 12px; z-index: 3;
   font: 700 14px/1 var(--hand); background: var(--paper); border: var(--line);
   padding: 5px 10px 7px; transform: rotate(5deg);
 }
-.room.lights-off .offline-sign { display: block; filter: brightness(2.2); }
+.room.lights-off .offline-sign { display: block; }
 
 /* slots onde os personagens ficam */
 .slot { position: absolute; width: 1px; height: 1px; pointer-events: none; }
@@ -209,6 +217,22 @@ button { font: inherit; color: inherit; }
 .rack-wrap [data-slot^="desk-"] { left: calc(50% - 62px); top: 134px; bottom: auto; }
 .rack-wrap [data-slot^="stand-"] { left: calc(50% + 62px); top: 134px; bottom: auto; }
 
+/* interruptor de luz: liga o serviço quando a sala está apagada */
+.switch {
+  position: absolute; right: 16px; top: 58px; z-index: 3; width: 28px; height: 44px; padding: 0;
+  cursor: pointer; background: var(--paper); border: var(--line); border-radius: 5px;
+}
+.rack-wrap .switch { right: 0; top: 10px; }
+.switch::after { content: ""; position: absolute; inset: -8px; } /* área de clique maior */
+.lever {
+  position: absolute; left: 5px; right: 5px; top: 5px; height: 15px;
+  background: var(--grass); border: 2px solid var(--ink); border-radius: 3px; transition: top .15s;
+}
+.lights-off .lever { top: 18px; background: var(--slate); }
+.switch.starting .lever { top: 5px; background: var(--mustard); animation: blink 1s steps(2) infinite; }
+.switch[disabled] { cursor: not-allowed; }
+.switch[disabled]:not(.starting) { opacity: .5; }
+
 /* copa */
 .wall-monitor {
   display: block; width: 100%; cursor: pointer; text-align: left;
@@ -266,7 +290,7 @@ button { font: inherit; color: inherit; }
 .container-box:hover { transform: translateY(-2px); }
 .c-name { display: block; font-weight: 700; font-size: 13px; background: var(--paper); border: 2px solid var(--ink); padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-sub { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-empty { color: #fff; font-weight: 600; text-shadow: 1px 1px 0 var(--ink); }
+.dock-empty { grid-column: 1 / -1; color: #fff; font-weight: 600; text-shadow: 1px 1px 0 var(--ink); }
 
 /* ---------- personagens de papel ---------- */
 #agents { position: absolute; inset: 0; pointer-events: none; z-index: 5; }

@@ -35,8 +35,17 @@
       "enabled": true,
       "url": "http://127.0.0.1:8188",
       "free_endpoint": "/free",
-      "start_command": "python main.py --listen 127.0.0.1 --port 8188",
-      "working_dir": "C:/CAMINHO/PARA/ComfyUI",
+      "start_command": [
+        "%LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe",
+        "-s", "ComfyUI/main.py",
+        "--listen", "127.0.0.1", "--port", "8188",
+        "--enable-manager", "--fast-disk", "--high-ram", "--reserve-vram", "1",
+        "--extra-model-paths-config", "%APPDATA%/Comfy Desktop/instance-model-paths/inst-1794681547254.yaml",
+        "--input-directory", "%LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Shared/input",
+        "--output-directory", "%LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Shared/output"
+      ],
+      "working_dir": "%LOCALAPPDATA%/Comfy-Desktop/ComfyUI-Installs/ComfyUI",
+      "env": { "SSLKEYLOGFILE": null },
       "process_match": ["main.py"]
     },
     "docker": {

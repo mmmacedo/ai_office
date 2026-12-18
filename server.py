@@ -14,12 +14,14 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 
 from app import lifecycle
 from app.collectors import collect_all, comfyui_ws, docker_svc, gpu
 from app.config import PROJECT_ROOT, load_config
+from app.security import LocalOnlyMiddleware
 
 log = logging.getLogger("office")
 
@@ -98,6 +100,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Escritório Virtual 2D", lifespan=lifespan)
+app.add_middleware(LocalOnlyMiddleware,
+                   get_allowed_hosts=lambda: _config()["server"].get("allowed_hosts") or ())
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -151,6 +155,37 @@ async def get_status() -> dict[str, Any]:
     if broadcaster.latest is None:
         return await collect_all(_config())  # type: ignore[return-value]
     return broadcaster.latest
+
+
+@app.get("/api/comfyui/last-output")
+async def comfyui_last_output() -> Any:
+    """Repassa o último render (só o do snapshot atual).
+
+    O ComfyUI responde 403 a imagens pedidas de outro site, e `localhost` e `127.0.0.1`
+    contam como sites diferentes; por isso o navegador pede ao painel.
+    """
+    agent = ((broadcaster.latest or {}).get("agents") or {}).get("comfyui") or {}
+    out = (agent.get("detail") or {}).get("last_output")
+    if not out or not out.get("kind"):
+        return _refused(404, "error", "nenhum render disponível")
+    client = httpx.AsyncClient(timeout=10.0)
+    try:
+        upstream = await client.send(client.build_request("GET", out["url"]), stream=True)
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        return _refused(502, "error", f"ComfyUI não respondeu: {type(exc).__name__}")
+
+    async def close() -> None:
+        await upstream.aclose()
+        await client.aclose()
+
+    media_type = upstream.headers.get("content-type", "")
+    if upstream.status_code != 200 or not media_type.startswith(("image/", "video/")):
+        await close()
+        return _refused(502, "error", f"ComfyUI respondeu HTTP {upstream.status_code}")
+    return StreamingResponse(upstream.aiter_bytes(), media_type=media_type,
+                             headers={"X-Content-Type-Options": "nosniff"},
+                             background=BackgroundTask(close))
 
 
 @app.websocket("/ws")

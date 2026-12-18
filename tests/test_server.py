@@ -5,13 +5,15 @@ from fastapi.testclient import TestClient
 import server
 from app import lifecycle
 
+BASE = "http://127.0.0.1:8765"
+
 
 @pytest.fixture
 def client(sample_config, monkeypatch):
     sample_config["services"]["docker"]["allow_control_from_ui"] = False
     monkeypatch.setattr(server.app.state, "config", sample_config, raising=False)
     server.broadcaster.latest = None
-    return TestClient(server.app)  # sem `with`: não inicia o polling loop
+    return TestClient(server.app, base_url=BASE)  # sem `with`: não inicia o polling loop
 
 
 def test_index(client):
@@ -83,5 +85,40 @@ def test_gpu_processes(client):
 
 def test_websocket_receives_snapshot(client):
     server.broadcaster.latest = {"type": "snapshot", "x": 1}
-    with client.websocket_connect("/ws") as ws:
+    with client.websocket_connect("ws://127.0.0.1:8765/ws") as ws:
         assert ws.receive_json() == {"type": "snapshot", "x": 1}
+
+
+# ---------- /api/comfyui/last-output ----------
+
+def _fake_comfy(monkeypatch, response):
+    real = server.httpx.AsyncClient
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        return response
+
+    monkeypatch.setattr(server.httpx, "AsyncClient",
+                        lambda **k: real(transport=server.httpx.MockTransport(handler)))
+    url = "http://127.0.0.1:8188/view?filename=r.png"
+    server.broadcaster.latest = {"agents": {"comfyui": {"detail": {"last_output": {
+        "kind": "image", "filename": "r.png", "url": url}}}}}
+    return seen, url
+
+
+def test_last_output_proxied(client, monkeypatch):
+    seen, url = _fake_comfy(monkeypatch, server.httpx.Response(
+        200, content=b"png", headers={"content-type": "image/png"}))
+    r = client.get("/api/comfyui/last-output")
+    assert (r.status_code, r.content, r.headers["content-type"]) == (200, b"png", "image/png")
+    assert seen == [url]
+
+
+def test_last_output_never_serves_html(client, monkeypatch):
+    _fake_comfy(monkeypatch, server.httpx.Response(200, html="<script>1</script>"))
+    assert client.get("/api/comfyui/last-output").status_code == 502
+
+
+def test_last_output_missing(client):
+    assert client.get("/api/comfyui/last-output").status_code == 404

@@ -36,6 +36,7 @@
         <div class="progress" id="comfy-progress-bar" role="progressbar" aria-label="Progresso do workflow"><span id="comfy-progress"></span></div>
         <span id="comfy-steps" class="steps"></span>
       </div>
+      <button type="button" class="switch" data-switch="comfyui" aria-label="Interruptor"><span class="lever"></span></button>
       <div class="desk desk-studio"><span class="tablet"></span></div>
       <span class="slot" data-slot="desk-comfyui"></span>
       <span class="slot" data-slot="stand-comfyui"></span>
@@ -48,12 +49,14 @@
       <div class="racks">
         <div class="rack-wrap" data-service="ollama" data-room="ollama" tabindex="0" aria-label="Rack Ollama">
           <div class="rack"><span class="led"></span><span class="led"></span><span class="led"></span><span class="led"></span></div>
+          <button type="button" class="switch" data-switch="ollama" aria-label="Interruptor"><span class="lever"></span></button>
           <span class="rack-tag" id="tag-ollama">Ollama</span>
           <span class="slot" data-slot="desk-ollama"></span>
           <span class="slot" data-slot="stand-ollama"></span>
         </div>
         <div class="rack-wrap" data-service="llamacpp" data-room="llamacpp" tabindex="0" aria-label="Rack llama.cpp">
           <div class="rack"><span class="led"></span><span class="led"></span><span class="led"></span><span class="led"></span></div>
+          <button type="button" class="switch" data-switch="llamacpp" aria-label="Interruptor"><span class="lever"></span></button>
           <span class="rack-tag" id="tag-llamacpp">llama.cpp</span>
           <span class="slot" data-slot="desk-llamacpp"></span>
           <span class="slot" data-slot="stand-llamacpp"></span>
