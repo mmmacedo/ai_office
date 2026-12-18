@@ -61,7 +61,7 @@ Aplicação web local que funciona como um **escritório virtual interativo em 2
    - **Logs:** `GET /api/docker/{container_name}/logs?tail=200`.
 6. **GPU (Monitor de Parede):**
    - `GET /api/gpu/processes` lista PIDs que usam a GPU.
-   - `POST /api/gpu/kill/{pid}` só para PIDs presentes na lista do `nvidia-smi`.
+   - `POST /api/gpu/kill/{pid}` só para PIDs presentes na lista do `nvidia-smi`, nunca para processos do Windows (`system: true`).
 
 Todas as rotas de controle retornam `{"ok": bool, "result": "<started|already_running|stopped|not_running|unloaded|freed|error>", "detail": "..."}`.
 

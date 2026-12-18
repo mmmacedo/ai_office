@@ -160,6 +160,39 @@ def infer_activity(events: list[dict[str, Any]], seconds_since_write: float,
     return {"waiting_permission": waiting, "active": active, "current_task": current_task}
 
 
+DONE_REASONS = ("end_turn", "stop_sequence", "max_tokens", "refusal")
+# textos que o próprio Claude Code grava como "user" e que não iniciam um turno
+NOT_A_TURN = ("[Request interrupted", "<local-command-", "<bash-")
+
+
+def turn_state(events: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    """(estado do turno, horário do último pedido): running | done | idle | None (não dá para saber)."""
+    state: str | None = None
+    prompt_at: str | None = None
+    for ev in events:
+        if ev.get("isSidechain") or ev.get("isMeta") or ev.get("isCompactSummary"):
+            continue
+        msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+        if ev.get("type") == "assistant":
+            if msg.get("model") == "<synthetic>":  # erro da API, não uma resposta
+                state = "idle"
+            else:
+                state = "done" if msg.get("stop_reason") in DONE_REASONS else "running"
+        elif ev.get("type") == "user":
+            raw = msg.get("content")
+            blocks = _content(ev)
+            text = raw if isinstance(raw, str) else next(
+                (b["text"] for b in blocks if isinstance(b.get("text"), str)), "")
+            text = text.strip()
+            if text.startswith(NOT_A_TURN):
+                state = "idle"
+            elif any(b.get("type") == "tool_result" for b in blocks):
+                state = "running"
+            elif blocks or (text and not text.startswith("<system-reminder")):
+                state, prompt_at = "running", str(ev.get("timestamp") or "") or None
+    return state, prompt_at
+
+
 def _project_name(path: Path, events: list[dict[str, Any]]) -> str:
     for ev in reversed(events):
         cwd = ev.get("cwd")
@@ -191,7 +224,8 @@ def _session_info(path: Path, mtime: float, now: float, cfg: dict[str, Any],
     elif hooked and activity["waiting_permission"]:
         # com o hook instalado, pendente sem aviso = ferramenta demorada, não permissão
         activity.update(waiting_permission=False, active=True)
-    return {"id": path.stem, "project": _project_name(path, events), "last_activity_s": int(since),
+    turn, prompt_at = turn_state(events)
+    return {"id": path.stem, "turn": turn, "prompt_at": prompt_at, "project": _project_name(path, events), "last_activity_s": int(since),
             "agent_state": map_to_agent_state("claude_code", "online", activity).value, **activity}
 
 

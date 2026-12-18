@@ -5,7 +5,8 @@
     "poll_interval_seconds": 1.5,
     "logs_dir": "logs",
     "http_timeout_seconds": 1.0,
-    "stop_grace_seconds": 5
+    "stop_grace_seconds": 5,
+    "state_file": "estado.json"
   },
   "modes": {
     "imagem": {
@@ -28,7 +29,8 @@
       "idle_timeout_seconds": 15,
       "waiting_after_seconds": 3,
       "offline_after_seconds": 1800,
-      "max_sessions": 4
+      "max_sessions": 4,
+      "notify_done_min_seconds": 120
     },
     "ollama": {
       "enabled": true,
@@ -72,7 +74,8 @@
       "env": { "SSLKEYLOGFILE": null },
       "process_match": ["main.py"],
       "vram_needed_mb": 8000,
-      "auto_free_minutes": 15
+      "auto_free_minutes": 15,
+      "notify_done_min_seconds": 30
     },
     "docker": {
       "enabled": true,

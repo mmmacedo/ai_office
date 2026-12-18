@@ -44,6 +44,17 @@ Cada sessão dos últimos 30 minutos tem um personagem com o nome do projeto (at
 
 Para ter o sinal exato e uma notificação do Windows, marque **Avisar quando o Claude Code esperar** no menu da bandeja. Isso adiciona um hook `Notification` ao seu `~/.claude/settings.json`; desmarcar remove só ele. O aviso chega cerca de 6 segundos depois do pedido de permissão, e a notificação só aparece com o painel rodando pela bandeja. Pelo terminal: `.\.venv\Scripts\python.exe -m app.claude_hook on` (ou `off`, `status`).
 
+### Trabalho concluído e modo silencioso
+Com o painel na bandeja, uma notificação do Windows avisa quando a fila do ComfyUI esvazia ou quando o Claude Code termina uma tarefa. Só contam trabalhos longos: `notify_done_min_seconds` (30 s no ComfyUI, 120 s no Claude Code; `0` desativa). Não depende do hook.
+
+**Silencioso**, no topo da página ou no menu da bandeja, desativa todas as notificações até você religar. O escritório continua mostrando tudo, e o que aconteceu no período não é avisado depois. A escolha fica em `estado.json`.
+
+### Quando um serviço não liga
+Se o processo morre antes de responder, a sala mostra **falhou ao ligar**, e o painel do serviço traz o motivo e as últimas linhas do log. **Ver logs** abre o log completo, gravado só quando o serviço é ligado pelo painel.
+
+### Processos da GPU
+O monitor da Copa lista primeiro os processos dos seus serviços. Os do Windows (`explorer.exe`, menu Iniciar etc.) ficam à parte e não podem ser encerrados.
+
 ### Histórico da GPU
 Clique no monitor da Copa: VRAM, temperatura e serviços na última hora, com a lista do que mudou. Fica só em memória e recomeça quando o painel reinicia.
 

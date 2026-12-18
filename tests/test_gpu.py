@@ -18,8 +18,8 @@ def test_parse_gpu_csv_na_and_garbage():
 def test_parse_processes_csv_fixture_windows_paths():
     procs = gpu.parse_processes_csv((FIXTURES / "nvidia_smi_procs.csv").read_text(encoding="utf-8"))
     assert procs == [
-        {"pid": 4321, "name": "ollama.exe", "vram_mb": None},
-        {"pid": 9876, "name": "python.exe", "vram_mb": 3500},
+        {"pid": 4321, "name": "ollama.exe", "vram_mb": None, "system": False},
+        {"pid": 9876, "name": "python.exe", "vram_mb": 3500, "system": False},
     ]
 
 

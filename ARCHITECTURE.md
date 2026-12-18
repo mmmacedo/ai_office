@@ -60,11 +60,13 @@ Fonte da verdade: `app/models.py` (exemplo completo no docstring). Resumo:
   "agents": {
     "<claude_code|ollama|llamacpp|comfyui>": {
       "service": "ollama", "status": "online|offline|unavailable|disabled",
-      "agent_state": "WORKING|WAITING_USER|IDLE|OFFLINE", "detail": {}, "error": null
+      "agent_state": "WORKING|WAITING_USER|IDLE|OFFLINE", "detail": {}, "error": null,
+      "start": null
     }
   },
   "docker": {"status": "online", "allow_control": true,
-             "containers": [{"name": "open-webui", "image": "...", "state": "running", "status": "Up 2 hours", "ports": ["3000->8080/tcp"]}]}
+             "containers": [{"name": "open-webui", "image": "...", "state": "running", "status": "Up 2 hours", "ports": ["3000->8080/tcp"]}]},
+  "notifications": {"muted": false}
 }
 ```
 **Segurança (`app/security.py`):** HTTP e `/ws` só aceitam `Host` local (ou em `server.allowed_hosts`) e, se houver `Origin`, a do próprio painel. Assim outro site aberto no navegador não consegue controlar os serviços.
@@ -77,8 +79,13 @@ Rotas de controle respondem `{"ok": bool, "result": "...", "detail": "..."}`.
 - `POST /api/control/mode/{id}`: aplica um modo de `modes` no config (desliga, descarrega, depois liga). Resultado `applied`.
 - `POST /api/control/docker-project/{projeto}/{start|stop|restart}`: todos os containers do projeto do Compose.
 - `GET /api/history`: `{"window_s", "interval_s", "samples": [{"t", "vram_used_mb", "vram_total_mb", "temperature_c", "utilization_pct", "agents"}], "events": [{"t", "text"}]}`.
+- `GET /api/logs/{service}?tail=200`: `{"ok", "logs", "modified", "detail"}`, fim do log gravado em `logs_dir`.
+- `POST /api/notifications/{mute|unmute}`: modo silencioso, gravado em `server.state_file`.
+- `GET /api/gpu/processes`: cada processo traz `system` (do Windows, não pode ser encerrado) e `service` (dono, se for um serviço do painel).
 - `POST /api/claude/event`: recebe `session_id`, `notification_type`, `message` e `cwd` do hook.
 - `start`, `stop` e `mode` podem responder HTTP 409 com `result` `busy` ou `low_vram`; repetir com `?force=true` confirma.
+
+`agents.<serviço>.start` é `null`, ou `{"state": "starting|failed", "detail", "log_tail"}` enquanto um serviço ligado pelo painel não responde.
 
 O contrato completo do snapshot, com `modes`, `detail.sessions`, `temperature_c` e `project`, está em `app/models.py`.
 
@@ -107,6 +114,9 @@ office_ai/
 │   ├── control.py            # Recusas (ocupado, pouca VRAM) e modos de GPU
 │   ├── autofree.py           # Libera a VRAM do ComfyUI parado
 │   ├── history.py            # Última hora em memória
+│   ├── notices.py            # Notificações, trabalho concluído e modo silencioso
+│   ├── starts.py             # Serviço ligando ou que falhou ao ligar
+│   ├── service_logs.py       # Fim dos logs dos serviços
 │   ├── claude_hook.py        # Avisos do Claude Code e instalação do hook
 │   └── collectors/           # gpu, system, ollama, llamacpp, comfyui, docker_svc, claude_code
 ├── tools/claude_hook.py      # Script chamado pelo hook do Claude Code

@@ -89,3 +89,6 @@
 - [x] Histórico da última hora (`app/history.py`, `static/history.js`).
 - [x] Containers agrupados por projeto do Compose.
 - [x] CI no GitHub Actions (Windows, Python 3.11 e 3.12).
+- [x] Processos do Windows protegidos na lista da GPU.
+- [x] Falha ao ligar detectada na hora (`app/starts.py`) e logs dos serviços no painel (`app/service_logs.py`).
+- [x] Aviso de trabalho concluído e modo silencioso (`app/notices.py`).
