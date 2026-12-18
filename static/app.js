@@ -491,7 +491,8 @@ function renderDock(dock) {
 
   $("#dock-worker").classList.toggle("away", dock.status !== "online");
 
-  const projects = [...new Set(all.map((c) => c.project).filter(Boolean))].sort();
+  // projeto todo parado também só aparece com "mostrar parados"
+  const projects = [...new Set(list.map((c) => c.project).filter(Boolean))].sort();
   const pending = [...busy].filter((p) => p.startsWith("/api/control/docker-project/"));
   const sig = JSON.stringify([dock.status, dock.allow_control, showStopped, list, projects.map((p) => [p, projectCount(all, p)]), pending]);
   if (sig === lastContainersSig) return;
@@ -507,7 +508,7 @@ function renderDock(dock) {
     box.append(el("p", { class: "dock-empty" }, "Docker Desktop está fechado. Abra-o para ver os containers."));
     return;
   }
-  if (!list.length && !projects.length) {
+  if (!list.length) {
     box.append(el("p", { class: "dock-empty" },
       all.length ? "Nenhum container rodando. Marque “mostrar parados” para ver os outros." : "Nenhum container encontrado."));
     return;
