@@ -19,7 +19,7 @@ DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.json"
 
 SERVER_DEFAULTS: dict[str, Any] = {
     "host": "127.0.0.1",
-    "port": 8000,
+    "port": 8765,
     "poll_interval_seconds": 1.5,
     "logs_dir": "logs",
     "http_timeout_seconds": 1.0,

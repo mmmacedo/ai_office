@@ -2,7 +2,7 @@
 
 Rodar (Windows, na raiz do repo, com a .venv ativa):
     python server.py
-Abre em http://127.0.0.1:<server.port> (padrão 8000).
+Abre em http://127.0.0.1:<server.port> (padrão 8765).
 """
 from __future__ import annotations
 

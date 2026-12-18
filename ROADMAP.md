@@ -37,7 +37,7 @@
 - [x] `app/collectors/__init__.py`: `collect_all` com `asyncio.gather`.
 - [x] `server.py`: `lifespan`, `polling_loop`, `Broadcaster`, `/api/status`, `/ws`.
 - [x] Testes: `test_config`, `test_gpu`, `test_state`, `test_collectors_offline` (tudo offline → snapshot válido), `test_claude_code`.
-- [x] Validação manual: abrir `http://127.0.0.1:8000/api/status` com serviços ligados/desligados.
+- [x] Validação manual: abrir `http://127.0.0.1:8765/api/status` com serviços ligados/desligados.
 - **Pronto quando:** derrubar qualquer serviço muda seu status para `offline` no próximo ciclo sem stack trace no console.
 
 ## Fase 2 — Lifecycle Manager (Start / Unload / Stop)

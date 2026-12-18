@@ -11,7 +11,7 @@ cd office_ai
 # edite config.json (caminhos C:/CAMINHO/PARA/...)
 .\run.ps1            # ou duplo clique em run.bat
 ```
-O navegador abre sozinho em `http://<server.host>:<server.port>` (padrão http://127.0.0.1:8000).
+O navegador abre sozinho em `http://<server.host>:<server.port>` (padrão http://127.0.0.1:8765).
 Se a porta estiver ocupada, troque `server.port` no `config.json`.
 
 ## Como usar
