@@ -127,21 +127,30 @@ async def _url_responds(url: str | None, timeout: float) -> bool:
         return False
 
 
-async def is_running(service_cfg: dict[str, Any]) -> bool:
-    """True se a URL do serviço responde OU se há processo correspondente."""
+async def running_reason(service_cfg: dict[str, Any]) -> str | None:
+    """Motivo pelo qual o serviço é considerado de pé, ou None se não está."""
     timeout = float(service_cfg.get("http_timeout_seconds") or DEFAULT_HTTP_TIMEOUT)
-    if await _url_responds(service_cfg.get("url"), timeout):
-        return True
     procs = await asyncio.to_thread(find_processes, service_cfg.get("process_match") or [],
                                     service_cfg.get("working_dir"))
-    return bool(procs)
+    if procs:
+        return "PID " + ", ".join(str(p.pid) for p in procs[:5])
+    url = service_cfg.get("url")
+    if await _url_responds(url, timeout):
+        return f"{url} já responde (processo não identificado: outro programa ou container na porta?)"
+    return None
+
+
+async def is_running(service_cfg: dict[str, Any]) -> bool:
+    """True se a URL do serviço responde OU se há processo correspondente."""
+    return await running_reason(service_cfg) is not None
 
 
 async def start_service(name: str, service_cfg: dict[str, Any], logs_dir: Path) -> ControlResponse:
     """Inicia o serviço de forma idempotente e desacoplada."""
     try:
-        if await is_running(service_cfg):
-            return _resp(True, "already_running", f"{name} já está rodando")
+        reason = await running_reason(service_cfg)
+        if reason:
+            return _resp(True, "already_running", f"{name} já está rodando ({reason})")
         command = service_cfg.get("start_command")
         if not command:
             return _resp(False, "error", f"{name}: start_command não configurado")

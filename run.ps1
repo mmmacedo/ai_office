@@ -1,9 +1,36 @@
-# Inicia o Escritorio Virtual 2D (rodar na raiz do repo, PowerShell)
+# Inicia o Escritorio Virtual 2D (PowerShell, na raiz do repo).
+#   .\run.ps1             -> cria a venv se preciso, sobe o servidor e abre o navegador
+#   .\run.ps1 -NoBrowser  -> so sobe o servidor
+param([switch]$NoBrowser)
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
-if (-not (Test-Path ".venv")) {
+
+$python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if (-not (Test-Path $python)) {
+    Write-Host "Criando a venv e instalando dependencias..."
     py -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+    & $python -m pip install -r requirements.txt
 }
-# TODO (Fase 5): abrir o navegador automaticamente apos o servidor subir
-.\.venv\Scripts\python.exe server.py
+
+# host/porta vem do config.json (nada hardcoded)
+$cfg = Get-Content -Raw -Encoding UTF8 "config.json" | ConvertFrom-Json
+$hostName = if ($cfg.server.host) { $cfg.server.host } else { "127.0.0.1" }
+$port = if ($cfg.server.port) { $cfg.server.port } else { 8000 }
+$url = "http://${hostName}:${port}/"
+
+if (-not $NoBrowser) {
+    # espera o servidor responder (ate ~30s) e abre o navegador padrao
+    Start-Job -ArgumentList $url -ScriptBlock {
+        param($u)
+        for ($i = 0; $i -lt 60; $i++) {
+            try {
+                Invoke-WebRequest -Uri "${u}api/status" -UseBasicParsing -TimeoutSec 2 | Out-Null
+                Start-Process $u
+                return
+            } catch { Start-Sleep -Milliseconds 500 }
+        }
+    } | Out-Null
+}
+
+Write-Host "Escritorio em $url (Ctrl+C para parar; servicos iniciados pelo painel continuam rodando)"
+& $python server.py

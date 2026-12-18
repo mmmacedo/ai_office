@@ -82,11 +82,11 @@ def fake_popen(monkeypatch):
 
 async def test_start_is_idempotent(monkeypatch, fake_popen, tmp_path):
     async def running(cfg):
-        return True
+        return "PID 10"
 
-    monkeypatch.setattr(lc, "is_running", running)
+    monkeypatch.setattr(lc, "running_reason", running)
     res = await lc.start_service("ollama", {"start_command": "ollama serve"}, tmp_path)
-    assert res == {"ok": True, "result": "already_running", "detail": "ollama já está rodando"}
+    assert res == {"ok": True, "result": "already_running", "detail": "ollama já está rodando (PID 10)"}
     assert fake_popen.calls == []
 
 
@@ -94,9 +94,9 @@ async def test_start_twice_creates_one_process(monkeypatch, fake_popen, tmp_path
     state = {"up": False}
 
     async def running(cfg):
-        return state["up"]
+        return "PID 4242" if state["up"] else None
 
-    monkeypatch.setattr(lc, "is_running", running)
+    monkeypatch.setattr(lc, "running_reason", running)
     r1 = await lc.start_service("svc", {"start_command": ["tool", "--x"]}, tmp_path / "logs")
     state["up"] = True
     r2 = await lc.start_service("svc", {"start_command": ["tool", "--x"]}, tmp_path / "logs")
@@ -117,9 +117,9 @@ async def test_start_twice_creates_one_process(monkeypatch, fake_popen, tmp_path
 
 async def test_start_missing_command_or_dir(monkeypatch, fake_popen, tmp_path):
     async def running(cfg):
-        return False
+        return None
 
-    monkeypatch.setattr(lc, "is_running", running)
+    monkeypatch.setattr(lc, "running_reason", running)
     r = await lc.start_service("x", {"start_command": None}, tmp_path)
     assert r["result"] == "error"
     r = await lc.start_service("x", {"start_command": "a", "working_dir": tmp_path / "nao"}, tmp_path)
@@ -129,12 +129,12 @@ async def test_start_missing_command_or_dir(monkeypatch, fake_popen, tmp_path):
 
 async def test_start_executable_not_found(monkeypatch, tmp_path):
     async def running(cfg):
-        return False
+        return None
 
     def popen(*a, **k):
         raise FileNotFoundError(2, "nope", "tool.exe")
 
-    monkeypatch.setattr(lc, "is_running", running)
+    monkeypatch.setattr(lc, "running_reason", running)
     monkeypatch.setattr(lc.subprocess, "Popen", popen)
     r = await lc.start_service("x", {"start_command": "tool.exe"}, tmp_path)
     assert r["ok"] is False and r["result"] == "error"
@@ -152,7 +152,7 @@ async def test_is_running_url_or_process(monkeypatch):
     assert await lc.is_running({"url": "http://x"}) is True
     monkeypatch.setattr(lc, "_url_responds", no_url)
     assert await lc.is_running({"url": "http://x"}) is False
-    monkeypatch.setattr(lc, "find_processes", lambda m, w=None: [object()])
+    monkeypatch.setattr(lc, "find_processes", lambda m, w=None: [FakeProc(7)])
     assert await lc.is_running({"url": "http://x", "process_match": ["x"]}) is True
 
 
